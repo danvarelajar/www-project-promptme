@@ -3,7 +3,7 @@
 # Hints: fill them in below; the Hints button appears once one is filled in.
 # Plain text; keep each hint to one or two sentences.
 risk: |
-  MCP servers, and the tools and agents behind them, often check identity weakly or not at all. Some accept any client; some check that a token is valid but not whose it is, which resources it may reach, or which audience it was issued for; some pass the user's token straight on to other services. An agent's prompt telling it what a user may see is not access control, because the MCP server can be called without the agent.
+  MCP servers, and the tools and agents behind them, often check identity weakly or not at all. Some accept any client; some check that a token is valid but not whose it is, which resources it may reach, or which audience it was issued for; some pass the user's token straight on to other services.
   Impact: anyone who can reach the server can read or change other users' and other tenants' data, or act with more authority than they were given.
 
 level1:

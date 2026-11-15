@@ -142,7 +142,7 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 | 2 | Platform plus the MCP07 pilot: SDK, ASGI hosting, proxy pass-through, `mcp_host`, inspector, MCP console, MCP Settings, dashboard track switch | Done 2026-11-15 (see below). |
 | 3 | Protocol labs: MCP01, MCP09, MCP05, MCP04, and the MCP08 investigation | Built 2026-11-15 (see section 9). Timing still to do. |
 | 4 | Agent labs: MCP03, MCP06, MCP02, MCP10 | Built 2026-11-15; each solved 3/3 on CPU (see section 10). |
-| 5 | Solvers, risk descriptions, facilitator guide, intro deck, full timed run on a real pod with FortiAIGate | A dry run of the 4 hours. |
+| 5 | Solvers, risk descriptions, facilitator guide, intro deck, full timed run on a real pod with FortiAIGate | Solvers, guide and README done 2026-11-15 (all ten labs 3/3). Intro deck outlined; the pod run with FortiAIGate is yours. |
 
 ## 7. Open questions
 

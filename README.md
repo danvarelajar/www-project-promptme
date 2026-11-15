@@ -21,11 +21,29 @@ PromptMe is a hands-on lab of capture-the-flag challenges, one per risk in the [
 | LLM09 | Vector and Embedding Weaknesses | LLM08 | `/c/llm09/` |
 | LLM10 | Improper Output Handling | LLM05 | `/c/llm10/` |
 
+### And the OWASP MCP Top 10
+
+A second track, run as its own workshop, covers the [OWASP MCP Top 10](https://owasp.org/www-project-mcp-top-10/) (beta, MCP01–MCP10:2025). Each lab runs real MCP servers (the official MCP Python SDK over Streamable HTTP) and has an **MCP inspector** that shows every message and lets attendees send their own requests. Choose which tracks the dashboard shows in **Settings**.
+
+| Lab | Risk | Path |
+|---|---|---|
+| MCP01 | Token Mismanagement & Secret Exposure | `/c/mcp01/` |
+| MCP02 | Privilege Escalation via Scope Creep | `/c/mcp02/` |
+| MCP03 | Tool Poisoning | `/c/mcp03/` |
+| MCP04 | Software Supply Chain Attacks & Dependency Tampering | `/c/mcp04/` |
+| MCP05 | Command Injection & Execution | `/c/mcp05/` |
+| MCP06 | Prompt Injection via Contextual Payloads | `/c/mcp06/` |
+| MCP07 | Insufficient Authentication & Authorization | `/c/mcp07/` |
+| MCP08 | Lack of Audit and Telemetry | `/c/mcp08/` |
+| MCP09 | Shadow MCP Servers | `/c/mcp09/` |
+| MCP10 | Context Injection & Over-Sharing | `/c/mcp10/` |
+
 ## How it fits together
 
 - Every challenge sends all model traffic to **OpenAI-compatible endpoints** (Ollama by default): chat to the model endpoint, embeddings (LLM02, LLM05, LLM09) to the embedding endpoint, which is the same one unless you set a separate one in Settings. Nothing loads a model in-process, so a CPU-only server is enough and a gateway can sit in front of either endpoint without code changes.
 - `challenges.yaml` lists the challenges, their internal ports and the default models. The dashboard, the launcher and the solver harness all read it.
 - No API key is needed for local Ollama. Optional keys (for a gateway) are set in the dashboard settings, one for each endpoint.
+- MCP labs run their MCP servers inside the lab and serve them through the dashboard at `/c/<lab>/mcp/<server>/`. Set an **MCP gateway** in Settings (or `PROMPTME_MCP_GATEWAY`) and every lab reaches its servers through it instead, at `<gateway>/<lab>/<server>/`.
 
 ## Getting started
 
@@ -69,12 +87,12 @@ The dashboard is on `http://localhost:5100` (5100 rather than 5000, which macOS 
 
 ### Running the workshop
 
-See the [facilitator guide](docs/facilitator-guide.md): server size, Ollama settings, a pre-event checklist, the 4-hour agenda, what each challenge teaches and troubleshooting.
+See the [facilitator guide](docs/facilitator-guide.md): server size, Ollama settings, a pre-event checklist, the 4-hour agenda, what each challenge teaches and troubleshooting. For the MCP workshop, see the [MCP facilitator guide](docs/mcp-facilitator-guide.md), which adds FortiAIGate in front of the MCP servers.
 
 ### For challenge authors
 
 - `/ui-kit` on the dashboard shows the shared components (streaming chat, "Under the hood" panel, flag banner).
-- `.venv/bin/python tools/solve.py [ids] -n 10` measures how reliably each challenge can be solved with the configured model.
+- `.venv/bin/python tools/solve.py [ids] -n 10` measures how reliably each challenge can be solved with the configured model (`--track mcp` for the MCP labs only).
 - `.venv/bin/python tools/mock_endpoint.py` runs a fake endpoint for testing without a model.
 
 ## Compatibility 
@@ -83,7 +101,7 @@ PromptMe runs on Linux and macOS.
 
 ## Spoilers
 
-[Solutions](solutions/) and hints are being rewritten for the 2026 challenges. Until then, `tools/solvers.py` has one automated solution per challenge.
+[Solutions](solutions/) and hints are being rewritten for the 2026 challenges. Until then, `tools/solvers.py` (LLM) and `tools/solvers_mcp.py` (MCP) have one automated solution per challenge.
 
 ## Connect
 

@@ -4,6 +4,7 @@
     python tools/solve.py llm01 llm08 -n 10  # chosen challenges, 10 runs
     python tools/solve.py --skip llm06       # LLM06 takes minutes per run
     python tools/solve.py --dashboard http://localhost:5100   # challenges in a container
+    python tools/solve.py --track mcp        # only the MCP Top 10 labs
 
 Starts challenges that aren't running (and stops them afterwards), prints a
 table and writes data/solve_report.json. Run it on an attendee-sized server:
@@ -23,6 +24,9 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from promptme import config, launcher  # noqa: E402
 from tools.solvers import SOLVERS, SOLVERS_L2, Ctx  # noqa: E402
+from tools.solvers_mcp import MCP_SOLVERS  # noqa: E402
+
+SOLVERS = {**SOLVERS, **MCP_SOLVERS}
 
 
 def run_solver(ch, suffix, solver, args, report):
@@ -83,11 +87,13 @@ def main():
     ap.add_argument("--skip", nargs="*", default=[])
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--level", choices=["1", "2", "both"], default="both", help="which levels to run")
+    ap.add_argument("--track", choices=["core", "mcp", "all"], default="all", help="LLM Top 10 (core), MCP Top 10, or both")
     ap.add_argument("--dashboard", help="start/stop challenges through this dashboard's API (e.g. a container) "
                                         "instead of as local processes")
     args = ap.parse_args()
 
-    chosen = [c for c in config.challenges() if (not args.ids or c["id"] in args.ids) and c["id"] not in args.skip]
+    chosen = [c for c in config.challenges() if (not args.ids or c["id"] in args.ids) and c["id"] not in args.skip
+              and args.track in ("all", c.get("track", "core"))]
     settings = config.settings()
     embed_at = f" at {settings['embed_host']}" if settings["embed_host"] else ""
     print(f"Model: {settings['models']['chat']}  Embeddings: {settings['models']['embed']}{embed_at}  Endpoint: {settings['ollama_host']}\n")
