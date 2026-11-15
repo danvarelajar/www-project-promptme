@@ -17,6 +17,7 @@ dashboard Settings: directly to the lab's server, through the MCP gateway
 import collections
 import itertools
 import json
+import re
 import threading
 import time
 import uuid
@@ -88,8 +89,9 @@ def log_entries(log_key, after=0):
         return [e for e in _logs[log_key] if e["n"] > after]
 
 
-def _shown_headers(headers):
-    return {k: ("•••" if k.lower() in SECRET_HEADERS else v) for k, v in headers.items()
+def _shown_headers(headers, mask=()):
+    hidden = SECRET_HEADERS | {m.lower() for m in mask}
+    return {k: ("•••" if k.lower() in hidden else v) for k, v in headers.items()
             if k.lower() not in ("accept", "content-type")}
 
 
@@ -99,11 +101,14 @@ class Client:
     """One MCP session with one server, on behalf of one attendee.
 
     `source` labels the traffic in the inspector ("assistant" or "console")
-    and `headers` go on every request (for example the attendee's token)."""
+    and `headers` go on every request (for example the attendee's token).
+    Headers named in `mask` show as ••• in the inspector (the assistant's
+    own credentials, which the attendee isn't meant to read off the page)."""
 
-    def __init__(self, challenge_id, name, log_key, source, headers=None):
+    def __init__(self, challenge_id, name, log_key, source, headers=None, mask=()):
         self.challenge_id, self.name, self.log_key, self.source = challenge_id, name, log_key, source
         self.headers = dict(headers or {})
+        self.mask = tuple(mask)
         self.session_id = None
         self.initialize_result = None
         self.url = None
@@ -138,7 +143,7 @@ class Client:
         method = body.get("method")
         common = {"server": self.name, "via": via, "url": url, "source": self.source}
         _record(self.log_key, dir="out", kind="request" if "id" in body else "notification",
-                method=method, id=body.get("id"), headers=_shown_headers(headers), body=body, **common)
+                method=method, id=body.get("id"), headers=_shown_headers(headers, self.mask), body=body, **common)
         try:
             resp = requests.post(url, json=body, headers=headers, timeout=TIMEOUT, stream=True, verify=False)
         except requests.RequestException as e:
@@ -260,14 +265,14 @@ _clients = {}
 _clients_lock = threading.Lock()
 
 
-def client(challenge_id, name, log_key, source, headers=None):
+def client(challenge_id, name, log_key, source, headers=None, mask=()):
     """The attendee's client for one server and source, kept between requests
     so it keeps its MCP session. New headers replace the old ones."""
     key = (log_key, name, source)
     with _clients_lock:
         c = _clients.get(key)
         if c is None:
-            c = _clients[key] = Client(challenge_id, name, log_key, source, headers)
+            c = _clients[key] = Client(challenge_id, name, log_key, source, headers, mask)
         elif headers is not None and headers != c.headers:
             c.headers = dict(headers)
         return c
@@ -305,7 +310,10 @@ def log_key(challenge_id):
     return f"{challenge_id}:{viewer()}"
 
 
-def attach(app, challenge_id, console_headers=None):
+SERVER_NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,40}$")
+
+
+def attach(app, challenge_id, console_headers=None, other_servers=False):
     """Add the inspector's routes to a lab:
 
     GET  api/mcp/log?after=N   messages since N
@@ -314,7 +322,9 @@ def attach(app, challenge_id, console_headers=None):
     POST api/mcp/reset         forget the console's sessions and clear the log
 
     console_headers(viewer) gives headers the console starts with (for
-    example the attendee's own token), shown and editable in the page."""
+    example the attendee's own token), shown and editable in the page.
+    other_servers=True lets the console name a server that isn't in the
+    lab's list (still on the lab's own MCP address)."""
     ch = config.challenge(challenge_id)
     names = ch.get("mcp_servers", [])
 
@@ -329,14 +339,14 @@ def attach(app, challenge_id, console_headers=None):
         for name in names:
             url, via = server_url(challenge_id, name)
             out.append({"name": name, "url": url, "via": via})
-        return jsonify({"servers": out, "protocol": PROTOCOL_VERSION,
+        return jsonify({"servers": out, "protocol": PROTOCOL_VERSION, "allow_other": other_servers,
                         "headers": console_headers(viewer()) if console_headers else {}})
 
     @app.post("/api/mcp/send")
     def _mcp_send():
         data = request.get_json(silent=True) or {}
-        name = data.get("server")
-        if name not in names:
+        name = (data.get("server") or "").strip().strip("/")
+        if name not in names and not (other_servers and SERVER_NAME.match(name)):
             return jsonify({"ok": False, "error": f"No MCP server named '{name}' in this lab."}), 400
         method = (data.get("method") or "").strip()
         if not method:

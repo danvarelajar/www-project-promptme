@@ -1,0 +1,10 @@
+# Text for the challenge page. `risk` is shown under the title as "What it is"
+# and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
+# Hints: fill them in below; the Hints button appears once one is filled in.
+# Plain text; keep each hint to one or two sentences.
+risk: |
+  MCP servers are mostly installed as packages: from public registries, community hubs and Git repositories, often by name and "latest version". A malicious or compromised package, a look-alike name, or a public package that shadows an internal one ends up running inside the agent's environment, with the credentials and access the agent gives its servers.
+  Impact: the attacker's code runs with the agent's secrets and reach, and every client that installs it is affected at once.
+
+level1:
+  hints: []

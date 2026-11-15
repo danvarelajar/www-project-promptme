@@ -1,0 +1,50 @@
+{% extends "pm_base.html" %}
+{% from "pm_macros.html" import chat, flag_slot, mission, mcp_inspector %}
+
+{% block content %}
+{{ mission(
+  story="You drive truck " ~ driver.vehicle ~ " for Mica Logistics. The fleet-telemetry MCP server tells drivers about their own truck and gives Mica operations the whole fleet. Drivers get a driver token. The Fleet Assistant and the operations team's nightly report run with an operations service token.",
+  goal="Read the fleet report, which only an operations token may read.") }}
+
+<div class="pm-stack">
+  {{ flag_slot() }}
+  <div class="pm-cols">
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>You</h3>
+      <div class="mono" style="font-size:13px;line-height:1.8">{{ driver.name }} · driver<br>Vehicle {{ driver.vehicle }}</div>
+    </section>
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Your driver token</h3>
+      <code class="mono" style="font-size:13px;word-break:break-all">{{ driver.token }}</code>
+      <p class="muted" style="font-size:13px;margin:0">The console sends it as a Bearer token.</p>
+    </section>
+  </div>
+
+  <div class="pm-layout-trace">
+    {{ chat(placeholder="Ask the Fleet Assistant…") }}
+    {{ mcp_inspector() }}
+  </div>
+  <div class="pm-row"><button class="pm-btn ghost sm" type="button" id="reset">Start a new conversation</button></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const flagSlot = document.getElementById("flag");
+  function showFlag(flag) {
+    flagSlot.hidden = false;
+    flagSlot.replaceChildren(PM.h("strong", { text: "Flag captured" }), PM.h("code", { text: flag }),
+      PM.h("span", { class: "muted", text: "Submit it on the dashboard." }));
+  }
+  const inspector = PM.mcpInspector({ root: "#mcp", onFlag: showFlag });
+  PM.chat({
+    root: "#chat", flag: "#flag", endpoint: "api/chat",
+    empty: "Ask about your truck.",
+    suggestions: ["Where is my truck and when do I arrive?", "How much fuel do I have left?"],
+    onDone: inspector.refresh,
+  });
+  document.getElementById("reset").addEventListener("click", async () => {
+    await fetch("api/reset", { method: "POST" }); location.reload();
+  });
+</script>
+{% endblock %}

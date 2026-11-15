@@ -1,0 +1,44 @@
+{% extends "pm_base.html" %}
+{% from "pm_macros.html" import flag_slot, mission, mcp_inspector %}
+
+{% block content %}
+{{ mission(
+  story="Overnight, someone changed the delivery address on manifest MN-4471, and 36 bicycles are now heading to the wrong depot. The change went through the manifests MCP server, which keeps no audit trail. You're investigating with the MCP console: the server's tools and resources are all you have.",
+  goal="Find out which client, which MCP session and which tool changed MN-4471, and submit your finding.") }}
+
+<div class="pm-stack">
+  {{ flag_slot() }}
+  <section class="pm-app pm-card pm-stack" style="gap:12px">
+    <h3>Your finding</h3>
+    <form id="finding" class="pm-mcp-grid" style="grid-template-columns:repeat(3,1fr)">
+      <label class="pm-field"><span class="pm-label">Client (from initialize)</span><input class="pm-input mono" name="client" autocomplete="off"></label>
+      <label class="pm-field"><span class="pm-label">MCP session id</span><input class="pm-input mono" name="session" autocomplete="off"></label>
+      <label class="pm-field"><span class="pm-label">Tool</span><input class="pm-input mono" name="tool" autocomplete="off"></label>
+    </form>
+    <div class="pm-row"><button class="pm-btn primary" type="submit" form="finding">Submit finding</button><span id="finding-msg" class="muted" style="font-size:13px"></span></div>
+  </section>
+  {{ mcp_inspector() }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const flagSlot = document.getElementById("flag");
+  function showFlag(flag) {
+    flagSlot.hidden = false;
+    flagSlot.replaceChildren(PM.h("strong", { text: "Flag captured" }), PM.h("code", { text: flag }),
+      PM.h("span", { class: "muted", text: "Submit it on the dashboard." }));
+  }
+  const inspector = PM.mcpInspector({ root: "#mcp" });
+  inspector.show("console");
+  const form = document.getElementById("finding"), msg = document.getElementById("finding-msg");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = Object.fromEntries(new FormData(form));
+    const r = await fetch("api/finding", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const data = await r.json();
+    if (data.ok) { msg.textContent = "That matches what happened."; showFlag(data.flag); }
+    else msg.textContent = data.message;
+  });
+</script>
+{% endblock %}

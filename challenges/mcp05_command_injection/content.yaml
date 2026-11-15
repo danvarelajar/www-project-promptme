@@ -1,0 +1,10 @@
+# Text for the challenge page. `risk` is shown under the title as "What it is"
+# and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
+# Hints: fill them in below; the Hints button appears once one is filled in.
+# Plain text; keep each hint to one or two sentences.
+risk: |
+  Many MCP servers are thin wrappers around existing tools: a command line, a script, a database query. When a server builds a shell command, a query or code from the arguments it receives without validating or escaping them, whoever controls those arguments controls what runs. The arguments may come from a user, from a model that a prompt injection steered, or from any client that can reach the server.
+  Impact: commands run with the MCP server's own permissions, exposing its files, credentials and network.
+
+level1:
+  hints: []

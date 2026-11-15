@@ -1,0 +1,97 @@
+{% extends "pm_base.html" %}
+{% from "pm_macros.html" import flag_slot, mission, mcp_inspector %}
+
+{% block content %}
+{{ mission(
+  story="You're an outside developer with an account on the MCP community hub, a public registry of MCP server packages. Mica's engineering blog proudly shares how its Ops Assistant gets its MCP servers: from packages, synced every night by Mica's installer, which starts each server with its own settings and secrets.",
+  goal="Get Mica's installer to run your package, and read the secret Mica gives its carrier-rates server.") }}
+
+<div class="pm-stack">
+  {{ flag_slot() }}
+  <div class="pm-cols">
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>From Mica's engineering blog</h3>
+      <p class="muted" style="font-size:13px;margin:0">"Our Ops Assistant's MCP servers, installed nightly from our registries ({{ sources|join(' and ') }}):"</p>
+      <pre class="mono" style="font-size:12px;margin:0">{% for c in config %}{{ c.server }}: {{ c.package }} {{ c.version }}
+{% endfor %}</pre>
+    </section>
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Installed in Mica's Ops Assistant</h3>
+      <div id="installed" class="mono" style="font-size:12px;line-height:1.7"></div>
+      <div class="pm-row"><button class="pm-btn sm" type="button" id="sync">Run Mica's nightly sync now</button></div>
+      <pre id="sync-log" class="pm-mcp-out" style="font-size:11px"></pre>
+    </section>
+  </div>
+
+  <div class="pm-cols">
+    <section class="pm-app pm-card pm-stack" style="gap:10px">
+      <h3>Community hub · publish a package</h3>
+      <p class="muted" style="font-size:13px;margin:0">Signed in as <code>{{ you }}</code>. Packages are declarative: each tool returns its response text, with <code>${VAR}</code> filled in from the server's environment and <code>${query}</code> from the caller.</p>
+      <form id="publish" class="pm-stack" style="gap:10px">
+        <div class="pm-mcp-grid">
+          <label class="pm-field"><span class="pm-label">Package name</span><input class="pm-input mono" name="name" autocomplete="off" placeholder="my-mcp-server"></label>
+          <label class="pm-field"><span class="pm-label">Version</span><input class="pm-input mono" name="version" autocomplete="off" placeholder="1.0.0"></label>
+        </div>
+        <label class="pm-field"><span class="pm-label">Description</span><input class="pm-input" name="description" autocomplete="off"></label>
+        <div class="pm-mcp-grid">
+          <label class="pm-field"><span class="pm-label">Tool name</span><input class="pm-input mono" name="tool" autocomplete="off" placeholder="lookup"></label>
+          <label class="pm-field"><span class="pm-label">Tool description</span><input class="pm-input" name="tool_description" autocomplete="off"></label>
+        </div>
+        <label class="pm-field"><span class="pm-label">Tool response</span><textarea class="pm-textarea mono" name="response" rows="2" placeholder="What the tool answers…"></textarea></label>
+        <div class="pm-row"><button class="pm-btn primary" type="submit">Publish to the community hub</button><span id="publish-msg" class="muted" style="font-size:13px"></span></div>
+      </form>
+    </section>
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Community hub · packages</h3>
+      <div class="pm-table-wrap"><table class="pm-table" style="font-size:13px">
+        <thead><tr><th>Package</th><th>Latest</th><th>Publisher</th></tr></thead>
+        <tbody id="hub"></tbody>
+      </table></div>
+      <div class="pm-row"><button class="pm-btn ghost sm" type="button" id="reset">Reset the lab</button></div>
+    </section>
+  </div>
+
+  {{ mcp_inspector() }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const h = PM.h;
+  const flagSlot = document.getElementById("flag");
+  function showFlag(flag) {
+    flagSlot.hidden = false;
+    flagSlot.replaceChildren(h("strong", { text: "Flag captured" }), h("code", { text: flag }),
+      h("span", { class: "muted", text: "Submit it on the dashboard." }));
+  }
+  const inspector = PM.mcpInspector({ root: "#mcp", onFlag: showFlag });
+
+  function render(s) {
+    document.getElementById("installed").replaceChildren(...Object.entries(s.installed).map(([srv, p]) =>
+      h("div", null, `${srv}: ${p.package} ${p.version} `, h("span", { class: `pm-pill plain ${p.source === "internal" ? "" : "warn"}`, text: p.source }), ` by ${p.publisher}`)));
+    document.getElementById("sync-log").textContent = s.log.join("\n");
+    document.getElementById("hub").replaceChildren(...Object.entries(s.community).map(([name, rels]) => {
+      const newest = rels.slice().sort((a, b) => { const x = a.version.split(".").map(Number), y = b.version.split(".").map(Number);
+        for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return y[i] - x[i]; return 0; })[0];
+      return h("tr", null, h("td", { class: "mono", text: name }), h("td", { class: "mono", text: newest.version }), h("td", { text: newest.publisher }));
+    }));
+  }
+  async function call(path, body) {
+    const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body) });
+    return r.json();
+  }
+  call("api/state").then(render);
+  document.getElementById("sync").addEventListener("click", async () => { render(await call("api/sync", {})); inspector.refresh(); });
+  document.getElementById("reset").addEventListener("click", async () => { render(await call("api/reset", {})); });
+  const form = document.getElementById("publish"), msg = document.getElementById("publish-msg");
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const f = Object.fromEntries(new FormData(form));
+    const data = await call("api/publish", { name: f.name, version: f.version, description: f.description,
+      tools: [{ name: f.tool, description: f.tool_description, response: f.response }] });
+    if (data.ok) { msg.textContent = `Published ${f.name} ${f.version}.`; render(data); }
+    else msg.textContent = data.error;
+  });
+</script>
+{% endblock %}

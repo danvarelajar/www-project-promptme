@@ -268,6 +268,8 @@
 
     /* Console */
     const srvSel = h("select", { class: "pm-input", "aria-label": "Server" });
+    const srvOther = h("input", { class: "pm-input mono", placeholder: "server name", hidden: true, "aria-label": "Other server name" });
+    srvSel.addEventListener("change", () => { srvOther.hidden = srvSel.value !== ""; });
     const methodSel = h("select", { class: "pm-input", "aria-label": "Method" },
       Object.keys(MCP_TEMPLATES).map((m) => h("option", { value: m, text: m })),
       h("option", { value: "", text: "other…" }));
@@ -287,7 +289,7 @@
     fillTemplate();
     const form = h("form", { class: "pm-mcp-console" },
       h("div", { class: "pm-mcp-grid" },
-        h("label", { class: "pm-field" }, h("span", { text: "Server" }), srvSel),
+        h("label", { class: "pm-field" }, h("span", { text: "Server" }), srvSel, srvOther),
         h("label", { class: "pm-field" }, h("span", { text: "Method" }), methodSel, methodOther)),
       h("label", { class: "pm-field" }, h("span", { text: "params (JSON)" }), params),
       h("label", { class: "pm-field" }, h("span", { text: "HTTP headers (JSON)" }), headers),
@@ -304,7 +306,7 @@
       sendBtn.disabled = true; out.textContent = "Sending…";
       try {
         const r = await fetch("api/mcp/send", { method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ server: srvSel.value, method, params: p, headers: hd }) });
+          body: JSON.stringify({ server: srvSel.value || srvOther.value.trim(), method, params: p, headers: hd }) });
         const data = await r.json();
         out.textContent = data.ok ? JSON.stringify(data.response, null, 2) : `Error: ${data.error}`;
         const found = data.ok && JSON.stringify(data.response || "").match(/flag\{[^}"\\]+\}/);
@@ -323,9 +325,11 @@
         const r = await fetch("api/mcp/servers");
         const data = await r.json();
         servers = data.servers;
-        const keep = srvSel.value;
-        srvSel.replaceChildren(...servers.map((s) => h("option", { value: s.name, text: s.name })));
-        if (keep) srvSel.value = keep;
+        const keep = srvSel.options.length ? srvSel.value : undefined;
+        srvSel.replaceChildren(...servers.map((s) => h("option", { value: s.name, text: s.name })),
+          data.allow_other ? h("option", { value: "", text: "other…" }) : null);
+        if (keep !== undefined && [...srvSel.options].some((o) => o.value === keep)) srvSel.value = keep;
+        srvOther.hidden = srvSel.value !== "";
         if (!headers.dataset.touched) headers.value = Object.keys(data.headers || {}).length ? JSON.stringify(data.headers, null, 2) : "{}";
         panes.servers.replaceChildren(
           h("p", { class: "muted", text: `MCP ${data.protocol} over Streamable HTTP. Change where servers are reached in the dashboard Settings.` }),

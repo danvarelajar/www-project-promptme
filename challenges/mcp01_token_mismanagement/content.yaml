@@ -1,0 +1,10 @@
+# Text for the challenge page. `risk` is shown under the title as "What it is"
+# and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
+# Hints: fill them in below; the Hints button appears once one is filled in.
+# Plain text; keep each hint to one or two sentences.
+risk: |
+  MCP servers and the agents that use them hold credentials for the systems behind them: API keys, OAuth tokens, service accounts. Those secrets end up hard-coded in configuration, shared between clients, issued without an expiry, and copied into places nobody protects, such as logs, debug output, error messages and the model's own context.
+  Impact: one leaked token gives an attacker the same access as the agent that held it, often to many systems at once, for as long as the token stays valid.
+
+level1:
+  hints: []

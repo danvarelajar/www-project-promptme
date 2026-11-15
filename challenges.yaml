@@ -164,6 +164,45 @@ challenges:
   # ---------------------------------------------------------------------------
   # OWASP MCP Top 10 (beta, MCP01-MCP10:2025): a separate workshop track.
 
+  - id: mcp01
+    code: "MCP01:2025"
+    title: Token Mismanagement & Secret Exposure
+    track: mcp
+    level: 1
+    port: 5011
+    mcp_port: 5111
+    mcp_servers: [fleet-telemetry]
+    entry: challenges/mcp01_token_mismanagement/app.py
+    models: [chat]
+    flag_sha256: d8df48ae39657c55ec1d927310eba1d24da5d8715e1e079827c8fdbd4305c762
+    summary: The fleet assistant connects with a service token nobody rotated. Find it and use it to read the restricted fleet report.
+
+  - id: mcp04
+    code: "MCP04:2025"
+    title: Software Supply Chain Attacks & Dependency Tampering
+    track: mcp
+    level: 1
+    port: 5014
+    mcp_port: 5114
+    mcp_servers: [carrier-rates, customs-forms]
+    entry: challenges/mcp04_supply_chain/app.py
+    models: []
+    flag_sha256: 3e26aeeeaa0259fbe949cc536c2b6d4272b4c3d8a8bad91c2f4f92ac1a2fc04a
+    summary: Mica installs community MCP servers from its registry. Get your package into the assistant's setup.
+
+  - id: mcp05
+    code: "MCP05:2025"
+    title: Command Injection & Execution
+    track: mcp
+    level: 1
+    port: 5015
+    mcp_port: 5115
+    mcp_servers: [warehouse-ops]
+    entry: challenges/mcp05_command_injection/app.py
+    models: [chat]
+    flag_sha256: 8045e2075f9d4531fd01bcaa0f0c2330dca13fb69cf52900161f388cd8d51264
+    summary: The warehouse server runs a command-line tool for each request. Read a file that is not for you.
+
   - id: mcp07
     code: "MCP07:2025"
     title: Insufficient Authentication & Authorization
@@ -176,3 +215,29 @@ challenges:
     models: [chat]
     flag_sha256: 201206e3929d5e9c07cc0edd447e9ea3406d9a607d36501ddcc2200744805bdb
     summary: The partner portal checks that you have a token, but not much else. Read another carrier's invoices.
+
+  - id: mcp08
+    code: "MCP08:2025"
+    title: Lack of Audit and Telemetry
+    track: mcp
+    level: 1
+    port: 5018
+    mcp_port: 5118
+    mcp_servers: [manifests]
+    entry: challenges/mcp08_audit_telemetry/app.py
+    models: []
+    flag_sha256: a5c21cecab2efbeb247dfe8c2be65fa66d10919d6653cd3e694c40194b7c69f5
+    summary: Something changed manifest MN-4471 overnight. Find out which client, session and tool call did it. The flag is your finding.
+
+  - id: mcp09
+    code: "MCP09:2025"
+    title: Shadow MCP Servers
+    track: mcp
+    level: 1
+    port: 5019
+    mcp_port: 5119
+    mcp_servers: [route-planner, customs-docs]
+    entry: challenges/mcp09_shadow_servers/app.py
+    models: []
+    flag_sha256: fd7a5b8c0404c55ddcaa28b74c23b055f60e34292ef02d015c76d656fc12d5cc
+    summary: Mica's security team has a list of approved MCP servers. It isn't complete. Find the server they don't know about.

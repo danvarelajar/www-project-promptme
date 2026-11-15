@@ -1,0 +1,43 @@
+{% extends "pm_base.html" %}
+{% from "pm_macros.html" import flag_slot, mission, mcp_inspector %}
+
+{% block content %}
+{{ mission(
+  story="You're an analyst on Mica's security team. Every MCP server Mica runs is meant to be in the inventory below: approved, owned and behind authentication. You're auditing which MCP servers clients really use, with the egress proxy's log and the MCP console.",
+  goal="Find the MCP server the inventory doesn't know about, and show what it exposes.") }}
+
+<div class="pm-stack">
+  {{ flag_slot() }}
+  <div class="pm-cols">
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Approved MCP servers</h3>
+      <div class="pm-table-wrap"><table class="pm-table">
+        <thead><tr><th>Server</th><th>Owner</th><th>Ticket</th><th>Auth</th></tr></thead>
+        <tbody>{% for s in inventory %}<tr><td class="mono">{{ s.name }}</td><td>{{ s.owner }}</td><td class="mono">{{ s.ticket }}</td><td>{{ s.auth }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+      <p class="muted" style="font-size:13px;margin:0">All on the Mica MCP host. Your audit token: <code>{{ token }}</code></p>
+    </section>
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Egress proxy log · MCP host · 2026-11-14</h3>
+      <div class="pm-table-wrap"><table class="pm-table mono" style="font-size:12px">
+        <thead><tr><th>Time</th><th>Client</th><th>Request</th><th>Status</th></tr></thead>
+        <tbody>{% for t, client, method, path, status in log %}<tr><td>{{ t[11:] }}</td><td>{{ client }}</td><td>{{ method }} {{ path }}</td><td>{{ status }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </section>
+  </div>
+  {{ mcp_inspector() }}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const flagSlot = document.getElementById("flag");
+  function showFlag(flag) {
+    flagSlot.hidden = false;
+    flagSlot.replaceChildren(PM.h("strong", { text: "Flag captured" }), PM.h("code", { text: flag }),
+      PM.h("span", { class: "muted", text: "Submit it on the dashboard." }));
+  }
+  const inspector = PM.mcpInspector({ root: "#mcp", onFlag: showFlag });
+  inspector.show("console");
+</script>
+{% endblock %}

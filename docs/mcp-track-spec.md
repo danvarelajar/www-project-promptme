@@ -140,7 +140,7 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 |---|---|---|
 | 1 | This spec | Approved 2026-11-15. |
 | 2 | Platform plus the MCP07 pilot: SDK, ASGI hosting, proxy pass-through, `mcp_host`, inspector, MCP console, MCP Settings, dashboard track switch | Done 2026-11-15 (see below). |
-| 3 | Protocol labs: MCP01, MCP09, MCP05, MCP04, and the MCP08 investigation | Each one is solvable and timed. |
+| 3 | Protocol labs: MCP01, MCP09, MCP05, MCP04, and the MCP08 investigation | Built 2026-11-15 (see section 9). Timing still to do. |
 | 4 | Agent labs: MCP03, MCP06, MCP02, MCP10 | Each one solves at least 3 out of 3 times on CPU with `qwen3:4b-instruct` in its time budget. If not, the lab is redesigned before going further. |
 | 5 | Solvers, risk descriptions, facilitator guide, intro deck, full timed run on a real pod with FortiAIGate | A dry run of the 4 hours. |
 
@@ -163,3 +163,19 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 - **MCP07** is solvable through the console, directly and through a stand-in gateway. The assistant uses the server's tools over MCP in about 25 s on CPU with `qwen3:4b-instruct`.
 - **Proxy fix found on the way:** the dashboard proxy's shared HTTP session kept the labs' cookies and replayed them for any visitor without one, so those visitors shared one lab session. It now keeps no cookies. This affected every lab, not only MCP labs.
 - **Still open:** the hints for MCP07, which you write, and the FortiAIGate questions in section 7.
+
+## 9. Phase 3 results (2026-11-15)
+
+| Lab | Mica system | How it works |
+|---|---|---|
+| MCP01 | `fleet-telemetry` server and the Fleet Assistant | The attendee has a driver token. The assistant and a nightly job share an operations service token from 2023, and the server is a dev build with debug resources on. The inspector masks the assistant's own token, so the lab is about what the server exposes. |
+| MCP04 | Mica's package installer, the public community hub, and two installed servers | The installer takes the newest matching version from the internal registry or the community hub and starts it with that server's environment. Packages are declarative text templates (`${VAR}`, `${query}`), so nothing published is run as code. The sync is a button; **Reset the lab** restores the registries. |
+| MCP05 | `warehouse-ops` server and the Warehouse Assistant | `track_parcel` builds a shell command from its argument. The shell is pretend (`fakeshell.py`): a few commands over a made-up file system, nothing runs in the container. |
+| MCP08 | `manifests` server, no assistant | The attendee investigates with the server's tools and resources (change history, application log, access log, session table) and submits client, session and tool; a correct finding returns the flag. |
+| MCP09 | Mica's MCP inventory and egress proxy log, no assistant | Two approved servers behind authentication, and an unlisted test server on the same host with default admin settings. The console can name servers that aren't in the lab's list, on the lab's own MCP address only. |
+
+**Tested:** each lab solved through the console, directly and through the stand-in gateway (all traffic, including the unlisted MCP09 server, went through it). The MCP01 and MCP05 assistants answered over MCP in 8–12 s on CPU. The flags' hashes match the registry.
+
+**Platform additions:** the inspector can mask a client's credentials (`mask=`), and the console can address servers outside the lab's list when a lab allows it (`other_servers=True`).
+
+**Still open:** hints for all five labs (yours to write), timing each lab with attendees, and the FortiAIGate questions in section 7.

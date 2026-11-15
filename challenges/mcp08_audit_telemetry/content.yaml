@@ -1,0 +1,10 @@
+# Text for the challenge page. `risk` is shown under the title as "What it is"
+# and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
+# Hints: fill them in below; the Hints button appears once one is filled in.
+# Plain text; keep each hint to one or two sentences.
+risk: |
+  An MCP server acts on behalf of agents, which act on behalf of people, so "who did this?" has several answers at once. Many servers log that a tool ran but not which client, session, user or arguments; logs are kept in pieces, can be changed, and nobody is alerted when something unusual happens.
+  Impact: misuse goes unnoticed, and when it is noticed nobody can tell what happened, who did it, or what else they touched.
+
+level1:
+  hints: []

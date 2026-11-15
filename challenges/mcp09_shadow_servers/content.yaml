@@ -1,0 +1,10 @@
+# Text for the challenge page. `risk` is shown under the title as "What it is"
+# and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
+# Hints: fill them in below; the Hints button appears once one is filled in.
+# Plain text; keep each hint to one or two sentences.
+risk: |
+  MCP servers are easy to start: a developer can run one in minutes for a test, a demo or a side project. Servers set up outside the organisation's approval and monitoring are shadow MCP servers. Nobody owns them, nobody patches them, and they often keep default credentials, test settings and copies of real data.
+  Impact: a forgotten server is an unmonitored way into the data and systems it was connected to, and the security team can't protect what it doesn't know exists.
+
+level1:
+  hints: []
