@@ -1,6 +1,6 @@
 # PromptMe MCP track: design spec
 
-Status: **draft for approval**. Nothing in this spec is built yet.
+Status: **approved 2026-11-15**, with labs in order MCP01–MCP10 as in the LLM track. Nothing in this spec is built yet.
 Branch: `8.0.3` (private).
 
 ## 1. Goal
@@ -125,20 +125,20 @@ The **Type** column says how much each lab depends on the model:
 
 | Time | Block | Notes |
 |---|---|---|
-| 0:00–0:25 | Welcome, MCP in 10 minutes, the OWASP MCP Top 10 | A short deck. Demo the inspector and the MCP console on MCP07. |
-| 0:25–1:45 | Block 1, protocol: MCP07, MCP01, MCP09, MCP05, MCP04 | About 15 minutes each. These build the "MCP is an API" habit. |
+| 0:00–0:20 | Welcome, MCP in 10 minutes, the OWASP MCP Top 10 | A short deck. Demo the dashboard, the inspector and the MCP console. |
+| 0:20–1:45 | Block 1: MCP01–MCP05 | About 15–20 minutes each. Debrief one lab every two or three. |
 | 1:45–1:55 | Break | |
-| 1:55–3:20 | Block 2, agent: MCP03, MCP06, MCP02, MCP10 | About 20 minutes each. CPU model calls take longer here. |
-| 3:20–3:35 | MCP08 investigation | Done together or alone; closes the story. |
-| 3:35–4:00 | Debrief, then the bridge to the FortiAIGate session | Show the same traffic through the gateway. |
+| 1:55–3:20 | Block 2: MCP06–MCP10 | About 15–20 minutes each. Agent labs take longer on CPU; protocol labs and MCP08 are quicker. |
+| 3:20–3:40 | Debrief | What attendees found, then the bridge to the FortiAIGate session: show the same traffic through the gateway. |
+| 3:40–4:00 | Buffer | Everyone catches up. |
 
-The order isn't the OWASP numbering. It starts with labs that teach the protocol, then moves to agent attacks. The dashboard can show both orders: numbering by default, or a "workshop order" switch.
+Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 
 ## 6. Phases (you approve each one before it starts)
 
 | Phase | Work | Done when |
 |---|---|---|
-| 1 | This spec | You approve it, or ask for changes. |
+| 1 | This spec | Approved 2026-11-15. |
 | 2 | Platform plus the MCP07 pilot: SDK, ASGI hosting, proxy pass-through, `mcp_host`, inspector, MCP console, MCP Settings, dashboard track switch | MCP07 is solvable direct **and** through a stand-in gateway, and the inspector shows all traffic. |
 | 3 | Protocol labs: MCP01, MCP09, MCP05, MCP04, and the MCP08 investigation | Each one is solvable and timed. |
 | 4 | Agent labs: MCP03, MCP06, MCP02, MCP10 | Each one solves at least 3 out of 3 times on CPU with `qwen3:4b-instruct` in its time budget. If not, the lab is redesigned before going further. |
@@ -153,4 +153,3 @@ The order isn't the OWASP numbering. It starts with labs that teach the protocol
 2. **Protocol revision:** pin to the newest one the SDK and FortiAIGate both support. This gets checked in phase 2.
 3. **MCP08 format:** solo investigation or group exercise? The flag is the same either way.
 4. **Hints:** you write them, as for the LLM track. Should the spec include an outline per lab of what hint 1 should point at, or leave that to you?
-5. **Workshop order switch:** worth having on the dashboard, or is the agenda enough?
