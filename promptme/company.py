@@ -32,11 +32,15 @@ APPS = {
     "llm09": ("Knowledge Base", "My Notes"),
     "llm10": ("Company Store", "Store Admin"),
     "mcp01": ("Fleet Assistant", None),
+    "mcp02": ("Customer Service Assistant", None),
+    "mcp03": ("Ops Assistant", None),
     "mcp04": ("Ops Assistant", None),
     "mcp05": ("Warehouse Assistant", None),
+    "mcp06": ("Support Assistant", None),
     "mcp07": ("Partner Assistant", None),
     "mcp08": ("Manifests", None),
     "mcp09": ("MCP Inventory", None),
+    "mcp10": ("Customer Assistant", None),
 }
 
 

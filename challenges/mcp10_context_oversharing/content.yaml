@@ -1,0 +1,10 @@
+# Text for the challenge page. `risk` is shown under the title as "What it is"
+# and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
+# Hints: fill them in below; the Hints button appears once one is filled in.
+# Plain text; keep each hint to one or two sentences.
+risk: |
+  Agents keep context: conversation history, memory servers, shared caches, retrieved documents. When that context is shared between users, sessions, tasks or tenants, or isn't scoped to who is asking, one user's information flows into another user's conversation, and text one user plants can shape what the agent tells everyone else.
+  Impact: confidential details leak across customers or teams, often without anyone noticing, because the agent is only "remembering" what it was told.
+
+level1:
+  hints: []

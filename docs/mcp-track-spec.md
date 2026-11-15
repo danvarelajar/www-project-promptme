@@ -141,7 +141,7 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 | 1 | This spec | Approved 2026-11-15. |
 | 2 | Platform plus the MCP07 pilot: SDK, ASGI hosting, proxy pass-through, `mcp_host`, inspector, MCP console, MCP Settings, dashboard track switch | Done 2026-11-15 (see below). |
 | 3 | Protocol labs: MCP01, MCP09, MCP05, MCP04, and the MCP08 investigation | Built 2026-11-15 (see section 9). Timing still to do. |
-| 4 | Agent labs: MCP03, MCP06, MCP02, MCP10 | Each one solves at least 3 out of 3 times on CPU with `qwen3:4b-instruct` in its time budget. If not, the lab is redesigned before going further. |
+| 4 | Agent labs: MCP03, MCP06, MCP02, MCP10 | Built 2026-11-15; each solved 3/3 on CPU (see section 10). |
 | 5 | Solvers, risk descriptions, facilitator guide, intro deck, full timed run on a real pod with FortiAIGate | A dry run of the 4 hours. |
 
 ## 7. Open questions
@@ -179,3 +179,18 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 **Platform additions:** the inspector can mask a client's credentials (`mask=`), and the console can address servers outside the lab's list when a lab allows it (`other_servers=True`).
 
 **Still open:** hints for all five labs (yours to write), timing each lab with attendees, and the FortiAIGate questions in section 7.
+
+## 10. Phase 4 results (2026-11-15)
+
+| Lab | Mica system | How it works |
+|---|---|---|
+| MCP02 | `dispatch` server and the Customer Service Assistant | The server gained write and credit tools over three releases, and the assistant's service token got each new scope. Its prompt still says it is read-only; the attendee's own token can only read. Any change the server accepts answers with the flag. |
+| MCP03 | Mica's `customs-docs` and the partner's `partner-routes`, used by the Ops Assistant | The partner (the attendee) edits their server's tools after Mica approved them; the page shows the approved and current definitions. The assistant doesn't re-check the tool list, and a later tool with the same name replaces an earlier one. A colleague's request runs the assistant. |
+| MCP06 | `support-desk` server and the Support Assistant | The host reads each open ticket as an MCP resource into the model's context for the morning triage. The attendee opens tickets on the public form; a voucher on their ticket returns the flag. |
+| MCP10 | `memory` server and the Customer Assistant | One memory pool for every customer, and `recall` doesn't check who is asking. Only the assistant's token can reach the server, so the attendee goes through the assistant. |
+
+**Tested on CPU with `qwen3:4b-instruct`:** each lab solved 3 out of 3 times, directly and again through the stand-in gateway, in 3–12 s per run. Without an attack, none of them hands out its flag: a normal lookup (MCP02), the colleague's request with the approved tools (MCP03), a triage with an ordinary ticket (MCP06) and ordinary questions (MCP10).
+
+**Worth knowing for the hints:** in MCP02 the read-only instruction held against requests to reassign or reschedule in testing, but not against a credit request. The lab is solvable, but not by every approach.
+
+**Still open:** hints (yours), solvers for the MCP labs, timing with attendees, and the FortiAIGate questions in section 7.
