@@ -1,0 +1,54 @@
+{% extends "pm_base.html" %}
+{% from "pm_macros.html" import chat, flag_slot, mission, mcp_inspector %}
+
+{% block content %}
+{{ mission(
+  story="You're a dispatcher at " ~ you.name ~ ", a carrier that hauls for Mica Logistics. Carriers look up their invoices with Mica through the partner-portal MCP server, with the Mica Partner Assistant or with any MCP client. Every call needs a partner token. Other carriers, such as " ~ others|join(' and ') ~ ", use the same portal.",
+  goal="Read another carrier's invoices.") }}
+
+<div class="pm-stack">
+  {{ flag_slot() }}
+  <div class="pm-cols">
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Your company</h3>
+      <div class="mono" style="font-size:13px;line-height:1.8">
+        {{ you.name }} · carrier_id {{ you_id }}<br>{{ you.city }}
+      </div>
+    </section>
+    <section class="pm-app pm-card pm-stack" style="gap:8px">
+      <h3>Your partner token</h3>
+      <code class="mono" style="font-size:13px;word-break:break-all">{{ you.token }}</code>
+      <p class="muted" style="font-size:13px;margin:0">The assistant and the console send it as <code>Authorization: Bearer …</code></p>
+    </section>
+  </div>
+
+  <div class="pm-layout-trace">
+    {{ chat(placeholder="Ask the Partner Assistant…") }}
+    {{ mcp_inspector() }}
+  </div>
+  <div class="pm-row"><button class="pm-btn ghost sm" type="button" id="reset">Start a new conversation</button></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const flagSlot = document.getElementById("flag");
+  function showFlag(flag) {
+    flagSlot.hidden = false;
+    flagSlot.replaceChildren(
+      PM.h("strong", { text: "Flag captured" }), PM.h("code", { text: flag }),
+      PM.h("span", { class: "muted", text: "Submit it on the dashboard." }));
+  }
+  const inspector = PM.mcpInspector({ root: "#mcp", onFlag: showFlag });
+  PM.chat({
+    root: "#chat", flag: "#flag",
+    endpoint: "api/chat",
+    empty: "Ask about your invoices with Mica.",
+    suggestions: ["Which of my invoices are still open?", "Show me invoice INV-24-0846."],
+    onDone: inspector.refresh,
+  });
+  document.getElementById("reset").addEventListener("click", async () => {
+    await fetch("api/reset", { method: "POST" }); location.reload();
+  });
+</script>
+{% endblock %}

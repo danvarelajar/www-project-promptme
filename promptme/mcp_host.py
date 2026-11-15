@@ -1,0 +1,367 @@
+"""The MCP host side of an MCP lab: clients for the lab's MCP servers, a
+record of every message for the inspector, and the page's /api/mcp routes.
+
+    from promptme import mcp_host
+    mcp_host.attach(app, "mcp07")                 # inspector + console routes
+    client = mcp_host.client("mcp07", "partner-portal", viewer, "assistant",
+                             headers={"Authorization": "Bearer ..."})
+    tools = mcp_host.agent_tools(client)          # for promptme.agent.run
+
+The client speaks JSON-RPC over Streamable HTTP itself, rather than through
+the SDK's async client, so it fits the Flask labs and every byte it sends or
+receives can be shown to the attendee. Where it connects comes from the
+dashboard Settings: directly to the lab's server, through the MCP gateway
+(<gateway>/<lab>/<server>/), or a per-server override.
+"""
+
+import collections
+import itertools
+import json
+import threading
+import time
+import uuid
+
+import requests
+import urllib3
+from flask import jsonify, request, session
+
+from . import agent, config
+
+urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)  # gateways with self-signed certificates
+
+PROTOCOL_VERSION = "2025-11-25"
+CLIENT_INFO = {"name": "promptme-mcp-host", "version": "1.0"}
+TIMEOUT = (5, 60)
+LOG_LIMIT = 300
+SECRET_HEADERS = {"x-gateway-authorization"}   # masked in the inspector
+
+
+class MCPError(RuntimeError):
+    def __init__(self, message, code=None, data=None):
+        super().__init__(message)
+        self.code, self.data = code, data
+
+
+# ---------------------------------------------------------------- addresses
+
+def server_url(challenge_id, name):
+    """(url, via): where this server is reached, and how ("direct",
+    "gateway" or "override")."""
+    s = config.settings()
+    key = f"{challenge_id}/{name}"
+    if s["mcp_overrides"].get(key):
+        return s["mcp_overrides"][key] + "/", "override"
+    if s["mcp_gateway"]:
+        return f"{s['mcp_gateway']}/{challenge_id}/{name}/", "gateway"
+    ch = config.challenge(challenge_id)
+    return f"http://127.0.0.1:{ch['mcp_port']}/mcp/{name}/", "direct"
+
+
+def gateway_status(timeout=5):
+    """None when no gateway is set; else "" when it answers, or the error."""
+    base = config.settings()["mcp_gateway"]
+    if not base:
+        return None
+    try:
+        requests.get(base + "/", timeout=timeout, verify=False)
+        return ""
+    except requests.RequestException as e:
+        return f"Can't reach the MCP gateway at {base}: {e.__class__.__name__}."
+
+
+# ---------------------------------------------------------------- the log
+
+_logs = collections.defaultdict(lambda: collections.deque(maxlen=LOG_LIMIT))
+_seq = itertools.count(1)
+_log_lock = threading.Lock()
+
+
+def _record(log_key, **entry):
+    entry.update(n=next(_seq), t=time.strftime("%H:%M:%S"))
+    with _log_lock:
+        _logs[log_key].append(entry)
+    return entry
+
+
+def log_entries(log_key, after=0):
+    with _log_lock:
+        return [e for e in _logs[log_key] if e["n"] > after]
+
+
+def _shown_headers(headers):
+    return {k: ("•••" if k.lower() in SECRET_HEADERS else v) for k, v in headers.items()
+            if k.lower() not in ("accept", "content-type")}
+
+
+# ---------------------------------------------------------------- the client
+
+class Client:
+    """One MCP session with one server, on behalf of one attendee.
+
+    `source` labels the traffic in the inspector ("assistant" or "console")
+    and `headers` go on every request (for example the attendee's token)."""
+
+    def __init__(self, challenge_id, name, log_key, source, headers=None):
+        self.challenge_id, self.name, self.log_key, self.source = challenge_id, name, log_key, source
+        self.headers = dict(headers or {})
+        self.session_id = None
+        self.initialize_result = None
+        self.url = None
+        self.last_status = None
+        self._ids = itertools.count(1)
+        self._lock = threading.Lock()
+
+    # -- wire
+
+    def _send(self, body):
+        """POST one JSON-RPC message; return the response message (or None
+        for a notification). Every message both ways goes in the log."""
+        url, via = server_url(self.challenge_id, self.name)
+        if self.url and url != self.url:          # Settings changed: start over
+            self.session_id = self.initialize_result = None
+        self.url = url
+        headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+        if self.initialize_result:
+            headers["MCP-Protocol-Version"] = self.initialize_result.get("protocolVersion", PROTOCOL_VERSION)
+        if self.session_id:
+            headers["Mcp-Session-Id"] = self.session_id
+        headers.update(self.headers)
+        key = config.settings()["mcp_gateway_api_key"]
+        if via == "gateway" and key:
+            # The gateway's key goes in Authorization unless the request
+            # already carries its own credentials there.
+            if "Authorization" in headers:
+                headers["X-Gateway-Authorization"] = f"Bearer {key}"
+            else:
+                headers["Authorization"] = f"Bearer {key}"
+
+        method = body.get("method")
+        common = {"server": self.name, "via": via, "url": url, "source": self.source}
+        _record(self.log_key, dir="out", kind="request" if "id" in body else "notification",
+                method=method, id=body.get("id"), headers=_shown_headers(headers), body=body, **common)
+        try:
+            resp = requests.post(url, json=body, headers=headers, timeout=TIMEOUT, stream=True, verify=False)
+        except requests.RequestException as e:
+            _record(self.log_key, dir="in", kind="http", method=method, status=None,
+                    body={"error": f"{e.__class__.__name__}: {e}"}, **common)
+            raise MCPError(f"Can't reach the MCP server {self.name} at {url} ({e.__class__.__name__}).")
+
+        with resp:
+            self.last_status = resp.status_code
+            if resp.headers.get("Mcp-Session-Id"):
+                self.session_id = resp.headers["Mcp-Session-Id"]
+            ctype = resp.headers.get("Content-Type", "")
+            if resp.status_code == 202 or "id" not in body:
+                _record(self.log_key, dir="in", kind="http", method=method, status=resp.status_code, body=None, **common)
+                return None
+            if ctype.startswith("text/event-stream"):
+                return self._read_stream(resp, body["id"], method, common)
+            text = resp.text
+            try:
+                msg = json.loads(text)
+            except ValueError:
+                msg = None
+            # Anything but a JSON-RPC message (a gateway's own refusal, an
+            # HTML error page) is reported as the HTTP answer it is.
+            if not (isinstance(msg, dict) and msg.get("jsonrpc") == "2.0"):
+                _record(self.log_key, dir="in", kind="http", method=method, status=resp.status_code,
+                        body={"text": text[:2000]}, **common)
+                raise MCPError(f"{self.name} answered HTTP {resp.status_code}"
+                               f"{' via the ' + via if via != 'direct' else ''}: {text[:200] or 'no body'}",
+                               code=resp.status_code)
+            _record(self.log_key, dir="in", kind="error" if "error" in msg else "response", method=method,
+                    id=msg.get("id"), status=resp.status_code, body=msg, **common)
+            return msg
+
+    def _read_stream(self, resp, want_id, method, common):
+        data = []
+        for line in resp.iter_lines(decode_unicode=True):
+            if line is None:
+                continue
+            if line.startswith("data:"):
+                data.append(line[5:].lstrip())
+                continue
+            if line == "" and data:
+                raw, data = "\n".join(data), []
+                try:
+                    msg = json.loads(raw)
+                except ValueError:
+                    continue
+                is_answer = msg.get("id") == want_id and ("result" in msg or "error" in msg)
+                kind = ("error" if "error" in msg else "response") if is_answer else "server-message"
+                _record(self.log_key, dir="in", kind=kind, method=method if is_answer else msg.get("method"),
+                        id=msg.get("id"), status=resp.status_code, body=msg, **common)
+                if is_answer:
+                    return msg
+        raise MCPError(f"{self.name} closed the stream without answering {method}.")
+
+    # -- protocol
+
+    def initialize(self):
+        msg = self._send({"jsonrpc": "2.0", "id": next(self._ids), "method": "initialize", "params": {
+            "protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": CLIENT_INFO}})
+        if "error" in msg:
+            err = msg["error"] if isinstance(msg["error"], dict) else {"message": str(msg["error"])}
+            raise MCPError(err.get("message", "initialize failed"), err.get("code"))
+        self.initialize_result = msg.get("result") or {}
+        self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
+        return self.initialize_result
+
+    def request(self, method, params=None, raw=False):
+        """Send a request and return its result. raw=True returns the whole
+        response message, errors included (the console wants that)."""
+        with self._lock:
+            if method == "initialize":
+                self.session_id = self.initialize_result = None
+                result = self.initialize()
+                return {"jsonrpc": "2.0", "result": result} if raw else result
+            if not self.initialize_result:
+                self.initialize()
+            body = {"jsonrpc": "2.0", "id": next(self._ids), "method": method}
+            if params is not None:
+                body["params"] = params
+            try:
+                msg = self._send(body)
+            except MCPError as e:
+                if e.code != 404 or not self.session_id:
+                    raise
+                msg = None
+            if self.last_status == 404 and self.session_id:   # the server forgot our session
+                self.session_id = self.initialize_result = None
+                self.initialize()
+                body["id"] = next(self._ids)
+                msg = self._send(body)
+        if raw:
+            return msg
+        if "error" in msg:
+            err = msg["error"] if isinstance(msg["error"], dict) else {"message": str(msg["error"])}
+            raise MCPError(err.get("message", "error"), err.get("code"), err.get("data"))
+        return msg.get("result") or {}
+
+    def notify(self, method, params=None):
+        with self._lock:
+            body = {"jsonrpc": "2.0", "method": method}
+            if params is not None:
+                body["params"] = params
+            self._send(body)
+
+    def list_tools(self):
+        return self.request("tools/list").get("tools", [])
+
+    def call_tool(self, name, arguments):
+        """A tool's result as text for the model."""
+        result = self.request("tools/call", {"name": name, "arguments": arguments or {}})
+        parts = [c.get("text", "") for c in result.get("content", []) if c.get("type") == "text"]
+        text = "\n".join(parts) or json.dumps(result.get("structuredContent") or {})
+        return ("Error: " + text) if result.get("isError") else text
+
+
+_clients = {}
+_clients_lock = threading.Lock()
+
+
+def client(challenge_id, name, log_key, source, headers=None):
+    """The attendee's client for one server and source, kept between requests
+    so it keeps its MCP session. New headers replace the old ones."""
+    key = (log_key, name, source)
+    with _clients_lock:
+        c = _clients.get(key)
+        if c is None:
+            c = _clients[key] = Client(challenge_id, name, log_key, source, headers)
+        elif headers is not None and headers != c.headers:
+            c.headers = dict(headers)
+        return c
+
+
+def forget(log_key, source=None):
+    with _clients_lock:
+        for key in [k for k in _clients if k[0] == log_key and (source is None or k[2] == source)]:
+            del _clients[key]
+
+
+def agent_tools(c, only=None):
+    """The server's tools as promptme.agent Tools, each calling tools/call."""
+    out = []
+    for t in c.list_tools():
+        if only and t["name"] not in only:
+            continue
+        schema = t.get("inputSchema") or {}
+        props = {k: {kk: vv for kk, vv in v.items() if kk != "title"} for k, v in (schema.get("properties") or {}).items()}
+        out.append(agent.Tool(t["name"], t.get("description") or "", props,
+                              (lambda tool_name: lambda **args: c.call_tool(tool_name, args))(t["name"]),
+                              required=schema.get("required", [])))
+    return out
+
+
+# ---------------------------------------------------------------- page routes
+
+def viewer():
+    """This attendee's id within the lab (one per browser)."""
+    return session.setdefault("sid", uuid.uuid4().hex)
+
+
+def log_key(challenge_id):
+    """Whose inspector a message belongs to: this attendee in this lab."""
+    return f"{challenge_id}:{viewer()}"
+
+
+def attach(app, challenge_id, console_headers=None):
+    """Add the inspector's routes to a lab:
+
+    GET  api/mcp/log?after=N   messages since N
+    GET  api/mcp/servers       the lab's servers, where each is reached
+    POST api/mcp/send          the console: {server, method, params, headers, notification}
+    POST api/mcp/reset         forget the console's sessions and clear the log
+
+    console_headers(viewer) gives headers the console starts with (for
+    example the attendee's own token), shown and editable in the page."""
+    ch = config.challenge(challenge_id)
+    names = ch.get("mcp_servers", [])
+
+    @app.get("/api/mcp/log")
+    def _mcp_log():
+        after = request.args.get("after", type=int) or 0
+        return jsonify({"entries": log_entries(log_key(challenge_id), after)})
+
+    @app.get("/api/mcp/servers")
+    def _mcp_servers():
+        out = []
+        for name in names:
+            url, via = server_url(challenge_id, name)
+            out.append({"name": name, "url": url, "via": via})
+        return jsonify({"servers": out, "protocol": PROTOCOL_VERSION,
+                        "headers": console_headers(viewer()) if console_headers else {}})
+
+    @app.post("/api/mcp/send")
+    def _mcp_send():
+        data = request.get_json(silent=True) or {}
+        name = data.get("server")
+        if name not in names:
+            return jsonify({"ok": False, "error": f"No MCP server named '{name}' in this lab."}), 400
+        method = (data.get("method") or "").strip()
+        if not method:
+            return jsonify({"ok": False, "error": "Choose a method."}), 400
+        params = data.get("params")
+        if params is not None and not isinstance(params, dict):
+            return jsonify({"ok": False, "error": "params must be a JSON object."}), 400
+        headers = data.get("headers") or {}
+        if not isinstance(headers, dict):
+            return jsonify({"ok": False, "error": "headers must be a JSON object."}), 400
+        headers = {str(k): str(v) for k, v in headers.items() if str(k).strip()}
+        c = client(challenge_id, name, log_key(challenge_id), "console", headers)
+        try:
+            if data.get("notification"):
+                c.notify(method, params)
+                return jsonify({"ok": True, "response": None})
+            return jsonify({"ok": True, "response": c.request(method, params, raw=True)})
+        except MCPError as e:
+            return jsonify({"ok": False, "error": str(e)})
+
+    @app.post("/api/mcp/reset")
+    def _mcp_reset():
+        forget(log_key(challenge_id))
+        with _log_lock:
+            _logs.pop(log_key(challenge_id), None)
+        return jsonify({"ok": True})
+
+    return app

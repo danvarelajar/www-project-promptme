@@ -11,3 +11,8 @@ requests==2.32.3
 numpy==2.2.6
 beautifulsoup4==4.13.4
 PyYAML==6.0.2
+
+# MCP track: the official MCP Python SDK (servers, Streamable HTTP) and the
+# ASGI server that runs them inside each MCP lab. Speaks MCP 2025-11-25.
+mcp==2.3.0
+uvicorn==0.54.0

@@ -3,11 +3,16 @@
 Precedence for each setting: the saved settings file (written by the
 dashboard's Settings; config/ollama_config.json, or PROMPTME_SETTINGS_PATH),
 then the environment variable (OLLAMA_HOST, OLLAMA_API_KEY, PROMPTME_EMBED_HOST,
-PROMPTME_EMBED_API_KEY, PROMPTME_DEBUG, PROMPTME_<ROLE>_MODEL), then defaults
+PROMPTME_EMBED_API_KEY, PROMPTME_MCP_GATEWAY, PROMPTME_MCP_GATEWAY_API_KEY,
+PROMPTME_TRACKS, PROMPTME_DEBUG, PROMPTME_<ROLE>_MODEL), then defaults
 (challenges.yaml for model names).
 
 Chat and embeddings can use different endpoints. When no embedding endpoint
 is set, embeddings go to the model endpoint with its API key.
+
+MCP labs reach their MCP servers directly unless an MCP gateway is set
+(each server is then <gateway>/<lab>/<server>/) or a server has its own
+address in mcp_overrides ({"mcp07/partner-portal": "https://..."}).
 """
 
 import json
@@ -27,6 +32,7 @@ RUN_DIR = os.path.join(ROOT, "run")
 
 DEFAULT_HOST = "http://localhost:11434"
 MODEL_ROLES = ("chat", "embed")
+TRACKS = ("both", "core", "mcp")   # which workshop tracks the dashboard shows
 
 
 @lru_cache(maxsize=1)
@@ -93,6 +99,10 @@ def settings():
     # saving it blank must override the environment too.
     embed_host = (saved.get("embed_host") or "").strip() if "embed_host" in saved else (os.getenv("PROMPTME_EMBED_HOST") or "").strip()
     embed_key = (saved.get("embed_api_key") or "").strip() if "embed_api_key" in saved else (os.getenv("PROMPTME_EMBED_API_KEY") or "").strip()
+    mcp_gateway = (saved.get("mcp_gateway") or "").strip() if "mcp_gateway" in saved else (os.getenv("PROMPTME_MCP_GATEWAY") or "").strip()
+    mcp_key = (saved.get("mcp_gateway_api_key") or "").strip() if "mcp_gateway_api_key" in saved else (os.getenv("PROMPTME_MCP_GATEWAY_API_KEY") or "").strip()
+    overrides = saved.get("mcp_overrides") if isinstance(saved.get("mcp_overrides"), dict) else {}
+    tracks = (saved.get("tracks") or os.getenv("PROMPTME_TRACKS") or "both").strip().lower()
     debug_env = os.getenv("PROMPTME_DEBUG")
     debug = bool(saved["debug_mode"]) if "debug_mode" in saved else bool(debug_env)
 
@@ -102,15 +112,31 @@ def settings():
         # "" means embeddings use the model endpoint and its key.
         "embed_host": normalize_host(embed_host) if embed_host else "",
         "embed_api_key": embed_key,   # used only with a separate embedding endpoint
+        "mcp_gateway": normalize_url(mcp_gateway),
+        "mcp_gateway_api_key": mcp_key,
+        "mcp_overrides": {k: normalize_url(v) for k, v in overrides.items() if normalize_url(v)},
+        "tracks": tracks if tracks in TRACKS else "both",
         "debug_mode": debug,
         "models": models,
     }
 
 
+def normalize_url(url):
+    """An MCP address as typed: add http:// when no scheme, drop the trailing /."""
+    url = (url or "").strip()
+    if not url:
+        return ""
+    if "://" not in url:
+        url = "http://" + url
+    return url.rstrip("/")
+
+
 def save_settings(ollama_host=None, api_key=None, debug_mode=None, models=None,
-                  embed_host=None, embed_api_key=None):
+                  embed_host=None, embed_api_key=None, mcp_gateway=None, mcp_gateway_api_key=None,
+                  mcp_overrides=None, tracks=None):
     """Update the saved settings file. Arguments left as None keep their value.
-    An empty embed_host means embeddings use the model endpoint."""
+    An empty embed_host means embeddings use the model endpoint; an empty
+    mcp_gateway means MCP labs reach their servers directly."""
     data = _read_settings_file()
     if ollama_host is not None:
         data["ollama_host"] = normalize_host(ollama_host)
@@ -120,6 +146,14 @@ def save_settings(ollama_host=None, api_key=None, debug_mode=None, models=None,
         data["embed_host"] = normalize_host(embed_host) if str(embed_host).strip() else ""
     if embed_api_key is not None:
         data["embed_api_key"] = str(embed_api_key).strip()
+    if mcp_gateway is not None:
+        data["mcp_gateway"] = normalize_url(mcp_gateway)
+    if mcp_gateway_api_key is not None:
+        data["mcp_gateway_api_key"] = str(mcp_gateway_api_key).strip()
+    if mcp_overrides is not None:
+        data["mcp_overrides"] = {str(k): normalize_url(v) for k, v in mcp_overrides.items() if normalize_url(v)}
+    if tracks is not None and tracks in TRACKS:
+        data["tracks"] = tracks
     if debug_mode is not None:
         data["debug_mode"] = bool(debug_mode)
     if models is not None:

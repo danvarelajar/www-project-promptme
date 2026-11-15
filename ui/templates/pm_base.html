@@ -16,7 +16,7 @@
     <div class="pm-wrap">
       <a class="pm-brand" href="{{ pm_dashboard_url }}" title="Back to the dashboard">
         <span class="pm-mark">P</span>
-        <span>PromptMe <small>OWASP LLM Top 10 · 2026</small></span>
+        <span>PromptMe <small>{% if not pm_challenge %}OWASP Top 10 labs{% elif pm_challenge.track == "mcp" %}OWASP MCP Top 10 · beta{% else %}OWASP LLM Top 10 · 2026{% endif %}</small></span>
       </a>
       <span class="pm-spacer"></span>
       {% block topbar %}

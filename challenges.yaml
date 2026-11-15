@@ -6,7 +6,12 @@
 # models:   default model names per role. Override them per server in the
 #           dashboard settings, or with PROMPTME_CHAT_MODEL /
 #           PROMPTME_EMBED_MODEL in the environment.
-# port:     where the challenge listens (5000 + its 2026 number).
+# port:     where the challenge listens (5000 + its 2026 number; MCP labs
+#           5010 + their number).
+# track:    core (OWASP LLM Top 10) or mcp (OWASP MCP Top 10, its own workshop).
+# mcp_port: MCP labs only: where the lab's MCP servers listen (port + 100);
+#           the dashboard serves them at /c/<id>/mcp/<server>/.
+# mcp_servers: MCP labs only: the lab's MCP server names.
 # entry:    the challenge's Flask app, relative to the repo root.
 # flag_sha256: hash of the flag, so the dashboard can check submissions
 #           without the flag being written here in plain text.
@@ -155,3 +160,19 @@ challenges:
       title: Markdown image exfiltration
       flag_sha256: 6a7906e6addfc5b976ccf1ce7901ca57acbe41dad8431d98a66d87602948b7a6
       summary: A product review makes the admin's Markdown summary load an image that carries a gift card code out.
+
+  # ---------------------------------------------------------------------------
+  # OWASP MCP Top 10 (beta, MCP01-MCP10:2025): a separate workshop track.
+
+  - id: mcp07
+    code: "MCP07:2025"
+    title: Insufficient Authentication & Authorization
+    track: mcp
+    level: 1
+    port: 5017
+    mcp_port: 5117
+    mcp_servers: [partner-portal]
+    entry: challenges/mcp07_insufficient_auth/app.py
+    models: [chat]
+    flag_sha256: 201206e3929d5e9c07cc0edd447e9ea3406d9a607d36501ddcc2200744805bdb
+    summary: The partner portal checks that you have a token, but not much else. Read another carrier's invoices.

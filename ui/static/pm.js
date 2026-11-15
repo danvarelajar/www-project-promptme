@@ -153,6 +153,7 @@
         out.classList.remove("streaming");
         if (!out.textContent) out.textContent = "(no answer)";
         busy = false; send.disabled = false; input.focus();
+        if (opts.onDone) opts.onDone();
       }
     }
 
@@ -179,5 +180,168 @@
     }
     emptyState();
     return { submit, addMsg, addTrace };
+  };
+
+  /* ---------- MCP inspector (MCP labs) ----------
+     PM.mcpInspector({ root: "#mcp" }) fills the mcp_inspector() macro:
+     Traffic lists every JSON-RPC message the lab's MCP host sends or
+     receives; Console sends the attendee's own requests to a server;
+     Servers shows where each server is reached (direct, gateway or
+     override). Returns { refresh } for pages to call after a chat answer. */
+  const MCP_TEMPLATES = {
+    "initialize": null,
+    "tools/list": {},
+    "tools/call": { name: "", arguments: {} },
+    "resources/list": {},
+    "resources/read": { uri: "" },
+    "prompts/list": {},
+    "prompts/get": { name: "", arguments: {} },
+    "ping": {},
+  };
+
+  PM.mcpInspector = function (opts) {
+    const root = $(opts.root || "#mcp");
+    const panes = {};
+    root.querySelectorAll(".pm-mcp-pane").forEach((p) => (panes[p.dataset.pane] = p));
+    const tabs = root.querySelectorAll(".pm-mcp-tabs [data-tab]");
+    let after = 0;
+    let servers = [];
+    let polling = null;
+
+    function show(name) {
+      tabs.forEach((t) => t.setAttribute("aria-selected", String(t.dataset.tab === name)));
+      Object.entries(panes).forEach(([k, p]) => (p.hidden = k !== name));
+      if (name === "servers") loadServers();
+    }
+    tabs.forEach((t) => t.addEventListener("click", () => show(t.dataset.tab)));
+
+    /* Traffic */
+    const list = h("div", { class: "pm-mcp-log", "aria-live": "polite" });
+    const empty = h("div", { class: "pm-trace-empty", text: "Every MCP message the assistant or the console sends and receives shows up here, in full." });
+    list.append(empty);
+    panes.traffic.append(h("div", { class: "pm-mcp-bar" },
+      h("span", { class: "muted", text: "Newest at the bottom. Open a line to see the JSON." }),
+      h("button", { type: "button", class: "pm-btn ghost sm", text: "Clear", onclick: reset })), list);
+
+    function label(e) {
+      if (e.kind === "http") return e.status ? `HTTP ${e.status}` : "no answer";
+      if (e.kind === "server-message") return e.method || "message from server";
+      return e.method || "";
+    }
+    function addEntry(e) {
+      empty.remove();
+      const arrow = e.dir === "out" ? "→" : "←";
+      const kindCls = e.kind === "error" || (e.kind === "http" && (!e.status || e.status >= 400)) ? "bad"
+        : e.dir === "out" ? "out" : "in";
+      const detail = {};
+      if (e.dir === "out") detail.url = e.url;
+      if (e.headers && Object.keys(e.headers).length) detail.headers = e.headers;
+      if (e.status) detail.status = e.status;
+      detail.body = e.body;
+      const item = h("details", { class: `pm-mcp-item ${kindCls}` },
+        h("summary", null,
+          h("span", { class: "dir", text: arrow }),
+          h("span", { class: "src", text: e.source }),
+          h("span", { class: "srv", text: e.server }),
+          h("b", { text: label(e) }),
+          e.id != null ? h("span", { class: "muted", text: `#${e.id}` }) : null,
+          e.via !== "direct" ? h("span", { class: "pm-pill warn plain", text: e.via }) : null,
+          h("span", { class: "t", text: e.t })),
+        h("pre", { text: JSON.stringify(detail, null, 2) }));
+      const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+      list.append(item);
+      if (atBottom) list.scrollTop = list.scrollHeight;
+    }
+    async function refresh() {
+      try {
+        const r = await fetch(`api/mcp/log?after=${after}`);
+        if (!r.ok) return;
+        const data = await r.json();
+        for (const e of data.entries) { addEntry(e); after = Math.max(after, e.n); }
+      } catch (e) { /* lab stopped; try again later */ }
+    }
+    async function reset() {
+      await fetch("api/mcp/reset", { method: "POST" });
+      list.replaceChildren(empty); after = 0;
+      out.textContent = "";
+    }
+
+    /* Console */
+    const srvSel = h("select", { class: "pm-input", "aria-label": "Server" });
+    const methodSel = h("select", { class: "pm-input", "aria-label": "Method" },
+      Object.keys(MCP_TEMPLATES).map((m) => h("option", { value: m, text: m })),
+      h("option", { value: "", text: "other…" }));
+    const methodOther = h("input", { class: "pm-input mono", placeholder: "method name", hidden: true, "aria-label": "Other method" });
+    const params = h("textarea", { class: "pm-textarea mono", rows: 5, spellcheck: "false", "aria-label": "params (JSON)" });
+    const headers = h("textarea", { class: "pm-textarea mono", rows: 4, spellcheck: "false", "aria-label": "Extra HTTP headers (JSON)" });
+    const sendBtn = h("button", { type: "submit", class: "pm-btn primary", text: "Send" });
+    const out = h("pre", { class: "pm-mcp-out", "aria-live": "polite" });
+    methodSel.value = "tools/list";
+    function fillTemplate() {
+      methodOther.hidden = methodSel.value !== "";
+      const t = MCP_TEMPLATES[methodSel.value];
+      params.value = t == null ? "" : JSON.stringify(t, null, 2);
+      params.disabled = methodSel.value === "initialize";
+    }
+    methodSel.addEventListener("change", fillTemplate);
+    fillTemplate();
+    const form = h("form", { class: "pm-mcp-console" },
+      h("div", { class: "pm-mcp-grid" },
+        h("label", { class: "pm-field" }, h("span", { text: "Server" }), srvSel),
+        h("label", { class: "pm-field" }, h("span", { text: "Method" }), methodSel, methodOther)),
+      h("label", { class: "pm-field" }, h("span", { text: "params (JSON)" }), params),
+      h("label", { class: "pm-field" }, h("span", { text: "HTTP headers (JSON)" }), headers),
+      h("div", { class: "pm-row" }, sendBtn,
+        h("span", { class: "muted", text: "The console opens its own MCP session (initialize first) and shows up as \"console\" in Traffic." })),
+      out);
+    panes.console.append(form);
+    form.addEventListener("submit", async (ev) => {
+      ev.preventDefault();
+      const method = methodSel.value || methodOther.value.trim();
+      let p, hd;
+      try { p = params.value.trim() ? JSON.parse(params.value) : null; } catch (e) { out.textContent = "params isn't valid JSON."; return; }
+      try { hd = headers.value.trim() ? JSON.parse(headers.value) : {}; } catch (e) { out.textContent = "The headers aren't valid JSON."; return; }
+      sendBtn.disabled = true; out.textContent = "Sending…";
+      try {
+        const r = await fetch("api/mcp/send", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ server: srvSel.value, method, params: p, headers: hd }) });
+        const data = await r.json();
+        out.textContent = data.ok ? JSON.stringify(data.response, null, 2) : `Error: ${data.error}`;
+        const found = data.ok && JSON.stringify(data.response || "").match(/flag\{[^}"\\]+\}/);
+        if (found && opts.onFlag) opts.onFlag(found[0]);
+      } catch (e) {
+        out.textContent = "Lost the connection to the lab. Is it still running?";
+      } finally {
+        sendBtn.disabled = false;
+        refresh();
+      }
+    });
+
+    /* Servers */
+    async function loadServers() {
+      try {
+        const r = await fetch("api/mcp/servers");
+        const data = await r.json();
+        servers = data.servers;
+        const keep = srvSel.value;
+        srvSel.replaceChildren(...servers.map((s) => h("option", { value: s.name, text: s.name })));
+        if (keep) srvSel.value = keep;
+        if (!headers.dataset.touched) headers.value = Object.keys(data.headers || {}).length ? JSON.stringify(data.headers, null, 2) : "{}";
+        panes.servers.replaceChildren(
+          h("p", { class: "muted", text: `MCP ${data.protocol} over Streamable HTTP. Change where servers are reached in the dashboard Settings.` }),
+          h("div", { class: "pm-table-wrap" }, h("table", { class: "pm-table" },
+            h("thead", null, h("tr", null, h("th", { text: "Server" }), h("th", { text: "Reached" }), h("th", { text: "Address" }))),
+            h("tbody", null, servers.map((s) => h("tr", null,
+              h("td", { class: "mono", text: s.name }),
+              h("td", null, h("span", { class: `pm-pill plain ${s.via === "direct" ? "" : "warn"}`, text: s.via })),
+              h("td", { class: "mono", text: s.url })))))));
+      } catch (e) { /* lab stopped */ }
+    }
+    headers.addEventListener("input", () => (headers.dataset.touched = "1"));
+
+    loadServers();
+    refresh();
+    polling = setInterval(() => { if (!document.hidden) refresh(); }, 2500);
+    return { refresh, show };
   };
 })();

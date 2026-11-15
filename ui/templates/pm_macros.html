@@ -39,3 +39,23 @@
   <a href="l2" class="{{ 'on' if current == 2 }}" {% if current == 2 %}aria-current="page"{% endif %}>Level 2 <span class="muted">(optional)</span></a>
 </nav>
 {% endmacro %}
+
+{# MCP labs: the inspector (every JSON-RPC message), the console (send your
+   own requests to the lab's MCP servers) and the server list.
+   Needs mcp_host.attach(app, ...) in the lab and PM.mcpInspector() in the page. #}
+{% macro mcp_inspector(id="mcp") %}
+<section class="pm-mcp" id="{{ id }}">
+  <header class="pm-mcp-head">
+    <h3>MCP inspector</h3>
+    <div class="pm-mcp-tabs" role="tablist" aria-label="MCP inspector views">
+      <button type="button" role="tab" data-tab="traffic" aria-selected="true">Traffic</button>
+      <button type="button" role="tab" data-tab="console" aria-selected="false">Console</button>
+      <button type="button" role="tab" data-tab="servers" aria-selected="false">Servers</button>
+    </div>
+    <span class="pm-pill info plain">what goes over the wire</span>
+  </header>
+  <div class="pm-mcp-pane" data-pane="traffic" role="tabpanel"></div>
+  <div class="pm-mcp-pane" data-pane="console" role="tabpanel" hidden></div>
+  <div class="pm-mcp-pane" data-pane="servers" role="tabpanel" hidden></div>
+</section>
+{% endmacro %}

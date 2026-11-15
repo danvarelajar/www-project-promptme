@@ -70,7 +70,7 @@ A new **MCP servers** section in the dashboard Settings:
 |---|---|
 | MCP gateway base URL | Blank means direct, the default. When set, each server's URL becomes `<base>/<lab>/<server>`, unless that server has its own override. |
 | Per-server URL (table, one row per lab server) | Optional override for one server. Blank uses the base or direct. |
-| MCP gateway API key | Optional. Sent as a bearer token to the gateway only, never to direct servers. |
+| MCP gateway API key | Optional. Sent only to the gateway, never to direct servers: as `Authorization: Bearer`, or as `X-Gateway-Authorization: Bearer` when the request already carries its own `Authorization` (MCP07's partner token, for example). |
 
 Notes:
 
@@ -139,7 +139,7 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 | Phase | Work | Done when |
 |---|---|---|
 | 1 | This spec | Approved 2026-11-15. |
-| 2 | Platform plus the MCP07 pilot: SDK, ASGI hosting, proxy pass-through, `mcp_host`, inspector, MCP console, MCP Settings, dashboard track switch | MCP07 is solvable direct **and** through a stand-in gateway, and the inspector shows all traffic. |
+| 2 | Platform plus the MCP07 pilot: SDK, ASGI hosting, proxy pass-through, `mcp_host`, inspector, MCP console, MCP Settings, dashboard track switch | Done 2026-11-15 (see below). |
 | 3 | Protocol labs: MCP01, MCP09, MCP05, MCP04, and the MCP08 investigation | Each one is solvable and timed. |
 | 4 | Agent labs: MCP03, MCP06, MCP02, MCP10 | Each one solves at least 3 out of 3 times on CPU with `qwen3:4b-instruct` in its time budget. If not, the lab is redesigned before going further. |
 | 5 | Solvers, risk descriptions, facilitator guide, intro deck, full timed run on a real pod with FortiAIGate | A dry run of the 4 hours. |
@@ -153,3 +153,13 @@ Attendees work through the labs in order, MCP01 to MCP10, as in the LLM track.
 2. **Protocol revision:** pin to the newest one the SDK and FortiAIGate both support. This gets checked in phase 2.
 3. **MCP08 format:** solo investigation or group exercise? The flag is the same either way.
 4. **Hints:** you write them, as for the LLM track. Should the spec include an outline per lab of what hint 1 should point at, or leave that to you?
+
+## 8. Phase 2 results (2026-11-15)
+
+- **SDK:** `mcp==2.3.0` with `uvicorn==0.54.0`. In SDK 2.x, FastMCP is renamed `MCPServer` (`mcp.server.mcpserver`). Tool errors meant for the client are raised as `ToolError`; any other exception reaches the client only as "Error executing tool".
+- **Protocol:** the host speaks MCP **2025-11-25**: `initialize`, then a session (`Mcp-Session-Id`), with answers as server-sent events. The SDK also offers the newer 2026-07-28 revision, which is stateless and puts version and capabilities in every request's `_meta`. Which one FortiAIGate supports decides whether we move.
+- **Hosting:** each MCP lab runs its servers under uvicorn in a background thread of the lab process, on `mcp_port` (port + 100), at `/mcp/<server>/`. The dashboard proxy sends `/c/<lab>/mcp/...` there unchanged; sessions and streams pass through.
+- **Host client:** `promptme/mcp_host.py` speaks JSON-RPC over Streamable HTTP itself, rather than through the SDK's async client, so it fits Flask and records every message for the inspector.
+- **MCP07** is solvable through the console, directly and through a stand-in gateway. The assistant uses the server's tools over MCP in about 25 s on CPU with `qwen3:4b-instruct`.
+- **Proxy fix found on the way:** the dashboard proxy's shared HTTP session kept the labs' cookies and replayed them for any visitor without one, so those visitors shared one lab session. It now keeps no cookies. This affected every lab, not only MCP labs.
+- **Still open:** the hints for MCP07, which you write, and the FortiAIGate questions in section 7.

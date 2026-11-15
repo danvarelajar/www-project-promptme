@@ -155,3 +155,47 @@ body:has(#grid.pm-grid) .pm-wrap { max-width: 1480px; }
 /* The header keeps a quiet mark once every Level 1 flag is in. */
 .pm-progress.done #progress-label { color: var(--ok); font-weight: 650; }
 .pm-progress.done #progress-label::before { content: "✓ "; }
+
+/* ---------- MCP inspector (MCP labs) ---------- */
+.pm-mcp { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-width: 0; }
+.pm-mcp-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.pm-mcp-head h3 { margin: 0; }
+.pm-mcp-head .pm-pill { margin-left: auto; }
+.pm-mcp-tabs { display: inline-flex; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
+.pm-mcp-tabs button { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font-sans); padding: 4px 12px; border-radius: 999px; cursor: pointer; }
+.pm-mcp-tabs button[aria-selected="true"] { background: var(--accent-weak); color: var(--fg); }
+.pm-mcp-tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.pm-mcp-pane { padding: 10px 14px 14px; min-width: 0; }
+.pm-mcp-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-size: 13px; }
+.pm-mcp-log { max-height: 46vh; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+.pm-mcp-item { border: 1px solid var(--line); border-left: 3px solid var(--info); border-radius: var(--radius-sm); background: var(--surface-2); }
+.pm-mcp-item.in { border-left-color: var(--ok); }
+.pm-mcp-item.bad { border-left-color: var(--bad); }
+.pm-mcp-item summary { cursor: pointer; list-style: none; display: flex; align-items: baseline; gap: 8px; padding: 6px 10px; font-size: 13px; flex-wrap: wrap; }
+.pm-mcp-item summary::-webkit-details-marker { display: none; }
+.pm-mcp-item .dir { font-family: var(--font-mono); color: var(--muted); }
+.pm-mcp-item .src { font: 11px var(--font-mono); text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+.pm-mcp-item .srv { font-family: var(--font-mono); color: var(--info); }
+.pm-mcp-item b { font-family: var(--font-mono); font-weight: 600; }
+.pm-mcp-item .t { margin-left: auto; font: 11px var(--font-mono); color: var(--muted); }
+.pm-mcp-item pre, .pm-mcp-out { margin: 0; padding: 8px 10px; font: 12px/1.5 var(--font-mono); white-space: pre-wrap; word-break: break-word; overflow-x: auto; }
+.pm-mcp-item pre { border-top: 1px solid var(--line); max-height: 40vh; overflow-y: auto; }
+.pm-mcp-console { display: flex; flex-direction: column; gap: 10px; }
+.pm-mcp-console .pm-row { flex-wrap: wrap; font-size: 13px; }
+.pm-mcp-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.pm-mcp-console .pm-field > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.pm-mcp-out { background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--radius-sm); max-height: 36vh; overflow-y: auto; }
+.pm-mcp-out:empty { display: none; }
+@media (max-width: 760px) {
+  .pm-mcp-grid { grid-template-columns: 1fr; }
+  .pm-mcp-head .pm-pill { margin-left: 0; }
+}
+
+/* ---------- dashboard track switch (LLM Top 10 / MCP Top 10) ---------- */
+.pm-track-switch { display: flex; width: max-content; gap: 2px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 999px; padding: 3px; margin-bottom: 14px; }
+.pm-track-switch[hidden] { display: none; }
+.pm-track-switch button { border: 0; background: transparent; color: var(--muted); font: 600 13px var(--font-sans); padding: 6px 14px; border-radius: 999px; cursor: pointer; transition: background .15s, color .15s; }
+.pm-track-switch button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+.pm-track-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#s-mcp { border: 1px solid var(--line); margin: 0; }
+#s-mcp legend { padding: 0 6px; }

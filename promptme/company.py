@@ -31,6 +31,7 @@ APPS = {
     "llm08": ("Sales", "Sales Quotes"),
     "llm09": ("Knowledge Base", "My Notes"),
     "llm10": ("Company Store", "Store Admin"),
+    "mcp07": ("Partner Assistant", None),
 }
 
 

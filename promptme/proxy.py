@@ -9,7 +9,13 @@ Responses are streamed as they arrive (chat answers are server-sent events).
 The challenge learns its public prefix from X-Forwarded-Prefix, which
 promptme.web applies with ProxyFix, so its links and redirects include
 /c/<id>. The challenge ports still work directly, for facilitators and tools.
+
+MCP labs also run MCP servers on their mcp_port: /c/<id>/mcp/... goes there,
+unchanged (Mcp-Session-Id and the event streams pass straight through), so
+an MCP gateway can use this port as its upstream.
 """
+
+from http.cookiejar import DefaultCookiePolicy
 
 import requests
 from flask import Blueprint, Response, abort, redirect, render_template_string, request, stream_with_context
@@ -31,6 +37,10 @@ NOT_RUNNING = """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <p><a class="pm-btn primary" href="/">Back to the dashboard</a></p></div></main></body></html>"""
 
 _http = requests.Session()
+# The session is shared by every visitor, so it must never keep cookies:
+# otherwise a lab's Set-Cookie is stored here and replayed for everyone who
+# has no cookie of their own, and they all share one lab session.
+_http.cookies.set_policy(DefaultCookiePolicy(allowed_domains=[]))
 
 
 def prefix(cid):
@@ -57,7 +67,8 @@ def attach(app):
         if not ch:
             abort(404, description=f"Unknown challenge '{cid}'.")
         qs = request.query_string.decode()
-        target = f"http://127.0.0.1:{ch['port']}/{path}" + (f"?{qs}" if qs else "")
+        port = ch["mcp_port"] if ch.get("mcp_port") and (path == "mcp" or path.startswith("mcp/")) else ch["port"]
+        target = f"http://127.0.0.1:{port}/{path}" + (f"?{qs}" if qs else "")
         headers = {k: v for k, v in request.headers if k.lower() not in SKIP_REQUEST}
         headers.update({
             "X-Forwarded-Prefix": prefix(cid),

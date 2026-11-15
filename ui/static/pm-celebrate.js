@@ -3,6 +3,7 @@
  *
  *   PM.celebrate({ kind: "core", bonusLeft: 3 })   // all Level 1 flags
  *   PM.celebrate({ kind: "all" })                  // every flag, bonuses too
+ *   PM.celebrate({ kind: "core", track: "mcp", total: 10 })   // the MCP track
  *
  * Confetti on a canvas for about three seconds, then a card. People who ask
  * their system for reduced motion get the card only.
@@ -82,16 +83,21 @@
     document.querySelector(".pm-celebrate")?.remove();
     const h = PM.h;
     const all = opts.kind === "all";
-    const title = all ? "Full house: every risk, every bonus" : "All 10 OWASP LLM risks captured";
+    const mcp = opts.track === "mcp";
+    const total = opts.total || 10;
+    const allTotal = opts.allTotal || 15;
+    const title = all ? "Full house: every risk, every bonus"
+      : mcp ? `All ${total} OWASP MCP risks captured` : `All ${total} OWASP LLM risks captured`;
     const lines = all
-      ? ["You captured all ten Level 1 flags and every Level 2 bonus.",
-         "Each of these weaknesses is one you can now spot in a real LLM application."]
-      : ["You broke all ten applications, one OWASP Top 10 for LLMs risk each.",
+      ? [`You captured all ${total} Level 1 flags and every Level 2 bonus.`,
+         `Each of these weaknesses is one you can now spot in a real ${mcp ? "MCP deployment" : "LLM application"}.`]
+      : [mcp ? `You broke all ${total} labs, one OWASP MCP Top 10 risk each.`
+             : `You broke all ${total} applications, one OWASP Top 10 for LLMs risk each.`,
          opts.bonusLeft ? `${opts.bonusLeft} optional Level 2 ${opts.bonusLeft === 1 ? "challenge is" : "challenges are"} still open if you want more.`
                         : "Nicely done."];
     const close = h("button", { class: "pm-btn primary", type: "button", text: all ? "Back to the dashboard" : "Keep going" });
     const card = h("div", { class: "pm-celebrate-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "pm-celebrate-title" },
-      h("div", { class: "pm-celebrate-badge", "aria-hidden": "true", text: all ? "15/15" : "10/10" }),
+      h("div", { class: "pm-celebrate-badge", "aria-hidden": "true", text: all ? `${allTotal}/${allTotal}` : `${total}/${total}` }),
       h("h2", { id: "pm-celebrate-title", text: title }),
       ...lines.map((t) => h("p", { class: "muted", text: t })),
       close);

@@ -5,7 +5,7 @@ import time
 
 from flask import Flask, abort, jsonify, redirect, render_template, request
 
-from promptme import config, launcher, llm, progress, proxy, web
+from promptme import config, launcher, llm, mcp_host, progress, proxy, web
 from promptme.runner import run
 
 # Challenges link back here; they learn the dashboard's port from this.
@@ -36,9 +36,20 @@ def _public_settings():
         "api_key_set": bool(s["api_key"]),
         "embed_host": s["embed_host"],
         "embed_api_key_set": bool(s["embed_api_key"]),
+        "mcp_gateway": s["mcp_gateway"],
+        "mcp_gateway_api_key_set": bool(s["mcp_gateway_api_key"]),
+        "mcp_overrides": s["mcp_overrides"],
+        "tracks": s["tracks"],
         "debug_mode": s["debug_mode"],
         "models": s["models"],
     }
+
+
+def _mcp_servers():
+    """Every MCP lab server, for the per-server addresses in Settings."""
+    return [{"key": f"{c['id']}/{name}", "code": c["code"], "name": name,
+             "direct": f"/c/{c['id']}/mcp/{name}/"}
+            for c in config.challenges() if c.get("track") == "mcp" for name in c.get("mcp_servers", [])]
 
 
 def _health(force=False):
@@ -51,7 +62,8 @@ def _health(force=False):
     s = config.settings()
     separate = llm.embed_separate()
     result = {"endpoint": llm.base_url(), "reachable": False, "error": None, "models": [], "missing": [],
-              "embed_separate": separate, "embed_endpoint": llm.embed_base_url(), "embed_error": None, "embed_models": []}
+              "embed_separate": separate, "embed_endpoint": llm.embed_base_url(), "embed_error": None, "embed_models": [],
+              "mcp_gateway": s["mcp_gateway"], "mcp_gateway_error": None}
     missing = set()
     try:
         available = llm.list_models()
@@ -77,6 +89,9 @@ def _health(force=False):
     # With the model endpoint down everything is unreachable; list only what
     # we could actually check as missing.
     result["missing"] = sorted(missing) if result["reachable"] else []
+    # Only when the dashboard shows the MCP track does its gateway matter.
+    if s["tracks"] != "core":
+        result["mcp_gateway_error"] = mcp_host.gateway_status() or None
     _health_cache.update(at=now, value=result)
     return result
 
@@ -88,7 +103,7 @@ def _challenge_view(ch, solved, health):
     missing = [m for m in needs if m in health["missing"]]
     l2 = ch.get("level2") or {}
     return {
-        "id": ch["id"], "code": ch["code"], "was": ch.get("was"), "title": ch["title"],
+        "id": ch["id"], "code": ch["code"], "was": ch.get("was"), "title": ch["title"], "mcp": ch.get("track") == "mcp",
         "summary": ch.get("summary", ""), "track": ch.get("track", "core"), "level": ch.get("level", 1),
         "port": ch["port"], "has_flag": bool(ch.get("flag_sha256")),
         "running": st["running"], "solved_at": solved.get(ch["id"]),
@@ -111,6 +126,7 @@ def api_state():
         "settings": _public_settings(),
         "health": health,
         "challenges": [_challenge_view(c, solved, health) for c in config.challenges()],
+        "mcp_servers": _mcp_servers(),
     })
 
 
@@ -169,11 +185,21 @@ def api_settings():
             embed_key = ""
         elif not embed_key:
             embed_key = None  # blank field keeps the saved key
+        mcp_key = data.get("mcp_gateway_api_key")
+        if data.get("clear_mcp_gateway_api_key"):
+            mcp_key = ""
+        elif not mcp_key:
+            mcp_key = None  # blank field keeps the saved key
+        overrides = data.get("mcp_overrides") if isinstance(data.get("mcp_overrides"), dict) else None
         config.save_settings(
             ollama_host=data.get("ollama_host"),
             api_key=api_key,
             embed_host=data.get("embed_host"),
             embed_api_key=embed_key,
+            mcp_gateway=data.get("mcp_gateway"),
+            mcp_gateway_api_key=mcp_key,
+            mcp_overrides=overrides,
+            tracks=data.get("tracks"),
             debug_mode=data.get("debug_mode"),
             models=models,
         )

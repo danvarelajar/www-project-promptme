@@ -1,5 +1,5 @@
 {% extends "pm_base.html" %}
-{% block title %}PromptMe · OWASP LLM Top 10 2026 lab{% endblock %}
+{% block title %}PromptMe · OWASP Top 10 labs{% endblock %}
 
 {% block topbar %}
   <span class="pm-pill" id="health-pill" role="button" tabindex="0" style="cursor:pointer" title="Model endpoint status, checked every 2 minutes. Click to re-check now.">Checking endpoint…</span>
@@ -9,8 +9,12 @@
 {% block header %}
 <section class="pm-hero">
   <div>
-    <span class="eyebrow">Hands-on lab · 10 challenges</span>
-    <h1 style="margin-top:8px">Break an LLM application, one OWASP risk at a time</h1>
+    <div class="pm-track-switch" id="track-switch" role="tablist" aria-label="Workshop track" hidden>
+      <button type="button" role="tab" data-track="core" aria-selected="true">LLM Top 10</button>
+      <button type="button" role="tab" data-track="mcp" aria-selected="false">MCP Top 10</button>
+    </div>
+    <span class="eyebrow" id="hero-eyebrow">Hands-on lab · 10 challenges</span>
+    <h1 style="margin-top:8px" id="hero-title">Break an LLM application, one OWASP risk at a time</h1>
     <p class="lede">Start a challenge, find the weakness, capture the flag and submit it here.</p>
   </div>
   <div class="pm-progress" aria-live="polite">
@@ -64,6 +68,34 @@
     </div>
     <datalist id="model-list"></datalist>
     <datalist id="embed-model-list"></datalist>
+    <div class="pm-field">
+      <label for="s-tracks">Tracks shown</label>
+      <select class="pm-input" id="s-tracks">
+        <option value="both">LLM Top 10 and MCP Top 10</option>
+        <option value="core">LLM Top 10 only</option>
+        <option value="mcp">MCP Top 10 only</option>
+      </select>
+      <span class="muted" style="font-size:13px">For an MCP workshop, show only the MCP track.</span>
+    </div>
+    <fieldset class="pm-panel pm-stack" style="gap:12px" id="s-mcp">
+      <legend class="pm-label">MCP servers <span class="muted">(MCP labs)</span></legend>
+      <div class="pm-field">
+        <label for="s-mgw">MCP gateway <span class="muted">(optional)</span></label>
+        <input class="pm-input mono" id="s-mgw" placeholder="Direct to each lab's servers">
+        <span class="muted" style="font-size:13px">When set, each lab reaches its servers at <code>&lt;gateway&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. The gateway's upstream is this dashboard: <code>/c/&lt;lab&gt;/mcp/&lt;server&gt;/</code>.</span>
+      </div>
+      <div class="pm-field">
+        <label for="s-mkey">MCP gateway API key <span class="muted">(optional)</span></label>
+        <input class="pm-input mono" id="s-mkey" type="password" placeholder="Sent only to the gateway">
+        <label class="pm-check" id="s-mclear-wrap" hidden><input type="checkbox" id="s-mclear"> Remove the saved key</label>
+        <span class="muted" style="font-size:13px">Sent as <code>Authorization: Bearer</code>, or as <code>X-Gateway-Authorization</code> when the request already carries its own <code>Authorization</code>.</span>
+      </div>
+      <details>
+        <summary class="pm-label" style="cursor:pointer">Per-server addresses</summary>
+        <p class="muted" style="font-size:13px">Override where one server is reached. Blank uses the gateway, or direct.</p>
+        <div class="pm-stack" style="gap:8px" id="s-mservers"></div>
+      </details>
+    </fieldset>
     <label class="pm-check"><input type="checkbox" id="s-debug"> Debug logging (logs/&lt;challenge&gt;.log)</label>
     <div class="pm-row">
       <button class="pm-btn primary" type="submit">Save</button>
@@ -106,6 +138,39 @@
     render();
   }
 
+  /* tracks: the LLM Top 10 (core) and the MCP Top 10 (mcp) */
+  const TRACKS = {
+    core: { eyebrow: "Hands-on lab · OWASP LLM Top 10 2026", title: "Break an LLM application, one OWASP risk at a time" },
+    mcp: { eyebrow: "Hands-on lab · OWASP MCP Top 10 (beta)", title: "Break an MCP deployment, one OWASP risk at a time" },
+  };
+  let track = (() => {
+    const q = new URLSearchParams(location.search).get("track");
+    if (q === "core" || q === "mcp" || q === "llm") return q === "llm" ? "core" : q;
+    try { return localStorage.getItem("pm-track") || "core"; } catch (e) { return "core"; }
+  })();
+  function currentTrack() {
+    const shown = state ? state.settings.tracks : "both";
+    return shown === "both" ? track : shown;
+  }
+  function visible() { return state.challenges.filter(c => (c.track || "core") === currentTrack()); }
+  function setTrack(t) {
+    track = t;
+    try { localStorage.setItem("pm-track", t); } catch (e) {}
+    const url = new URL(location.href); url.searchParams.set("track", t === "core" ? "llm" : t);
+    history.replaceState(null, "", url);
+    forceRender();
+  }
+  document.querySelectorAll("#track-switch [data-track]").forEach(b => b.addEventListener("click", () => setTrack(b.dataset.track)));
+  function renderTrack() {
+    const t = currentTrack();
+    const sw = document.getElementById("track-switch");
+    sw.hidden = state.settings.tracks !== "both";
+    sw.querySelectorAll("[data-track]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.track === t)));
+    const n = visible().length;
+    document.getElementById("hero-eyebrow").textContent = `${TRACKS[t].eyebrow} · ${n} challenge${n === 1 ? "" : "s"}`;
+    document.getElementById("hero-title").textContent = TRACKS[t].title;
+  }
+
   function renderHealth() {
     const pill = document.getElementById("health-pill");
     const note = document.getElementById("health-note");
@@ -123,6 +188,10 @@
       note.hidden = false; note.className = "pm-note warn";
       note.replaceChildren("Not on the endpoint yet: ", ...hl.missing.flatMap((m, i) => [i ? ", " : "", h("code", { text: m })]),
         ". Pull them on the Ollama host (", h("code", { text: "ollama pull " + hl.missing[0] }), ") or choose other models in Settings.");
+    } else if (hl.mcp_gateway_error) {
+      pill.className = "pm-pill warn"; pill.textContent = "MCP gateway unreachable";
+      note.hidden = false; note.className = "pm-note warn";
+      note.textContent = hl.mcp_gateway_error + " MCP labs won't reach their servers. Open Settings to check the address.";
     } else {
       pill.className = "pm-pill ok"; pill.textContent = "Models ready";
       note.hidden = true;
@@ -132,8 +201,8 @@
   // Flags solved so far: Level 1 (core) and Level 2 (bonus).
   function counts() {
     if (!state) return null;
-    const withFlag = state.challenges.filter(c => c.has_flag);
-    const l2 = state.challenges.filter(c => c.level2);
+    const withFlag = visible().filter(c => c.has_flag);
+    const l2 = visible().filter(c => c.level2);
     return { core: withFlag.filter(c => c.solved_at).length, coreTotal: withFlag.length,
              bonus: l2.filter(c => c.level2.solved_at).length, bonusTotal: l2.length };
   }
@@ -143,14 +212,15 @@
     if (!before || !after || !PM.celebrate) return;
     const coreDone = (n) => n.coreTotal > 0 && n.core === n.coreTotal;
     const allDone = (n) => coreDone(n) && n.bonus === n.bonusTotal;
-    if (allDone(after) && !allDone(before)) PM.celebrate({ kind: "all" });
-    else if (coreDone(after) && !coreDone(before)) PM.celebrate({ kind: "core", bonusLeft: after.bonusTotal - after.bonus });
+    const extra = { track: currentTrack(), total: after.coreTotal, allTotal: after.coreTotal + after.bonusTotal };
+    if (allDone(after) && !allDone(before)) PM.celebrate({ kind: "all", ...extra });
+    else if (coreDone(after) && !coreDone(before)) PM.celebrate({ kind: "core", bonusLeft: after.bonusTotal - after.bonus, ...extra });
   }
 
   function renderProgress() {
-    const withFlag = state.challenges.filter(c => c.has_flag);
+    const withFlag = visible().filter(c => c.has_flag);
     const solved = withFlag.filter(c => c.solved_at).length;
-    const l2 = state.challenges.filter(c => c.level2);
+    const l2 = visible().filter(c => c.level2);
     const l2Solved = l2.filter(c => c.level2.solved_at).length;
     document.getElementById("solved-count").textContent = solved;
     document.getElementById("flag-total").textContent = withFlag.length;
@@ -178,7 +248,7 @@
 
     return h("article", { class: "pm-card pm-ch" + (c.solved_at ? " solved" : "") + (c.running ? " running" : "") },
       h("div", { class: "pm-ch-top" },
-        h("div", { class: "pm-ch-code" }, c.code.split(":")[0], h("span", { text: ":2026" })),
+        h("div", { class: "pm-ch-code" }, c.code.split(":")[0], h("span", { text: ":" + (c.code.split(":")[1] || "") })),
         h("span", { class: "pm-pill " + status[1], text: status[0], title: statusTip, "aria-label": `${status[0]} levels solved. ${statusTip}` })),
       h("div", null, h("h3", { text: c.title }), c.was ? h("div", { class: "pm-ch-was", text: "was " + c.was }) : null),
       h("p", { class: "sum", text: c.summary }),
@@ -202,11 +272,11 @@
   function challengeUrl(c) { return `/c/${c.id}/`; }
 
   function render() {
-    renderHealth(); renderProgress();
+    renderTrack(); renderHealth(); renderProgress();
     const focused = document.activeElement && document.activeElement.id;
     // Don't rebuild the cards under someone typing a flag.
     if (focused && focused.startsWith("flag-") && !render.force) return;
-    document.getElementById("grid").replaceChildren(...state.challenges.map(card));
+    document.getElementById("grid").replaceChildren(...visible().map(card));
     if (focused && document.getElementById(focused)) document.getElementById(focused).focus();
   }
 
@@ -253,6 +323,17 @@
     document.getElementById("s-chat").value = s.models.chat;
     document.getElementById("s-embed").value = s.models.embed;
     document.getElementById("s-debug").checked = s.debug_mode;
+    document.getElementById("s-tracks").value = s.tracks;
+    document.getElementById("s-mgw").value = s.mcp_gateway || "";
+    document.getElementById("s-mkey").value = "";
+    document.getElementById("s-mkey").placeholder = s.mcp_gateway_api_key_set ? "Saved. Type to replace it." : "Sent only to the gateway";
+    document.getElementById("s-mclear-wrap").hidden = !s.mcp_gateway_api_key_set;
+    document.getElementById("s-mclear").checked = false;
+    document.getElementById("s-mservers").replaceChildren(...state.mcp_servers.map(m =>
+      h("label", { class: "pm-field" },
+        h("span", { class: "muted mono", style: "font-size:12px", text: `${m.code.split(":")[0]} · ${m.name}` }),
+        h("input", { class: "pm-input mono", "data-mcp-key": m.key, value: s.mcp_overrides[m.key] || "",
+                     placeholder: "Gateway or direct", "aria-label": `Address for ${m.key}` }))));
     const hl = state.health;
     const modelChips = (list, ok) => list.length ? list.map(m => h("code", { text: m }))
       : [h("span", { class: "muted", text: ok ? "No models yet." : "Endpoint not reachable." })];
@@ -289,6 +370,11 @@
       embed_api_key: document.getElementById("s-ekey").value,
       clear_embed_api_key: document.getElementById("s-eclear").checked,
       debug_mode: document.getElementById("s-debug").checked,
+      tracks: document.getElementById("s-tracks").value,
+      mcp_gateway: document.getElementById("s-mgw").value,
+      mcp_gateway_api_key: document.getElementById("s-mkey").value,
+      clear_mcp_gateway_api_key: document.getElementById("s-mclear").checked,
+      mcp_overrides: Object.fromEntries([...document.querySelectorAll("[data-mcp-key]")].map(i => [i.dataset.mcpKey, i.value])),
       models: { chat: document.getElementById("s-chat").value, embed: document.getElementById("s-embed").value },
     };
     const r = await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -310,7 +396,7 @@
   setInterval(() => { if (drawer.hidden && !document.hidden) load(); }, 5000);
   // Facilitator preview without solving anything: /?celebrate=1 or /?celebrate=all
   const preview = new URLSearchParams(location.search).get("celebrate");
-  if (preview && PM.celebrate) setTimeout(() => PM.celebrate(preview === "all" ? { kind: "all" } : { kind: "core", bonusLeft: 2 }), 400);
+  if (preview && PM.celebrate) setTimeout(() => PM.celebrate(preview === "all" ? { kind: "all", track: currentTrack() } : { kind: "core", bonusLeft: 2, track: currentTrack() }), 400);
 })();
 </script>
 {% endblock %}
