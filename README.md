@@ -43,7 +43,7 @@ A second track, run as its own workshop, covers the [OWASP MCP Top 10](https://o
 - Every challenge sends all model traffic to **OpenAI-compatible endpoints** (Ollama by default): chat to the model endpoint, embeddings (LLM02, LLM05, LLM09) to the embedding endpoint, which is the same one unless you set a separate one in Settings. Nothing loads a model in-process, so a CPU-only server is enough and a gateway can sit in front of either endpoint without code changes.
 - `challenges.yaml` lists the challenges, their internal ports and the default models. The dashboard, the launcher and the solver harness all read it.
 - No API key is needed for local Ollama. Optional keys (for a gateway) are set in the dashboard settings, one for each endpoint.
-- MCP labs run their MCP servers inside the lab and serve them through the dashboard at `/c/<lab>/mcp/<server>/`. Set an **MCP gateway** in Settings (or `PROMPTME_MCP_GATEWAY`) and every lab reaches its servers through it instead, at `<gateway>/<lab>/<server>/`.
+- MCP labs keep their MCP servers in `challenges/<lab>/servers.py`. One **MCP service** (`python -m promptme.mcp_service`) serves all of them on port 7100, at `/<lab>/<server>/`. Settings has a **Direct / Via FortiAIGate** switch: Direct uses a copy of the service inside PromptMe (127.0.0.1 only); Via FortiAIGate sends MCP traffic to FortiAIGate, which forwards it to the pod's MCP machine (`docker-compose.mcp.yml`). See the [MCP facilitator guide](docs/mcp-facilitator-guide.md).
 
 ## Getting started
 
@@ -84,6 +84,15 @@ docker-compose up -d --build
 ```
 
 The dashboard is on `http://localhost:5100` (5100 rather than 5000, which macOS AirPlay uses); every challenge is reached through that one port at `/c/<id>/` (for example `/c/llm01/`), so it is the only port that needs to be open. Edit `OLLAMA_HOST` in `docker-compose.yml` for a remote Ollama or a gateway. To measure solve rates against the container: `.venv/bin/python tools/solve.py --dashboard http://localhost:5100`.
+
+For the MCP workshop with FortiAIGate, the pod's MCP machine runs the same image as the MCP service:
+
+```
+export PROMPTME_MCP_ADMIN_KEY=<a long random string>
+docker-compose -f docker-compose.mcp.yml up -d --build
+```
+
+Then set the FortiAIGate address, the MCP machine address and the same admin key in PromptMe's Settings, and switch to **Via FortiAIGate**.
 
 ### Running the workshop
 

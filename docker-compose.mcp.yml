@@ -1,0 +1,29 @@
+# The pod's MCP machine: every MCP lab's servers, for "Via FortiAIGate" mode.
+#
+#   export PROMPTME_MCP_ADMIN_KEY=<a long random string>
+#   docker-compose -f docker-compose.mcp.yml up -d --build
+#
+# Same image as docker-compose.yml, started as the MCP service on port 7100:
+#   /<lab>/<server>/          MCP (Streamable HTTP), e.g. /mcp07/partner-portal/
+#   /_admin/...               the lab pages' controls; they need the admin key
+#
+# In the pod's PromptMe, Settings > MCP servers:
+#   FortiAIGate address   https://<FortiAIGate>          (forward /* to http://<this machine>:7100/*)
+#   MCP machine address   http://<this machine>:7100
+#   MCP admin key         the same PROMPTME_MCP_ADMIN_KEY
+#
+# Optional: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers the MCP servers
+# accept (comma-separated, e.g. "mcp.pod1.example.com:7100"). Unset, any Host
+# is accepted, which is what a gateway in front needs.
+services:
+  promptme-mcp:
+    build: .
+    image: promptme:8.0.2
+    container_name: promptme-mcp
+    command: ["python", "-m", "promptme.mcp_service", "--host", "0.0.0.0", "--port", "7100"]
+    ports:
+      - "7100:7100"
+    environment:
+      PROMPTME_MCP_ADMIN_KEY: ${PROMPTME_MCP_ADMIN_KEY:?Set PROMPTME_MCP_ADMIN_KEY before starting the MCP service}
+      PROMPTME_MCP_ALLOWED_HOSTS: ${PROMPTME_MCP_ALLOWED_HOSTS:-}
+    restart: unless-stopped

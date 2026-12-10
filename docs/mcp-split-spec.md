@@ -1,6 +1,6 @@
 # PromptMe MCP track: MCP servers on their own machine
 
-Status: **approved 2026-12-10.** Phases 1–3 done (sections 7–9).
+Status: **approved 2026-12-10. Built** (phases 1–4, sections 7–10). What's left is the dry run with a real FortiAIGate.
 Branch: `8.0.3`.
 
 ## 1. Goal
@@ -176,3 +176,13 @@ Tested: the three labs' solvers 2/2 each in Direct mode and via the stand-in gat
 - With every lab moved: `mcp_port` is gone from `challenges.yaml`, `promptme/mcp_server.py` is deleted, and the dashboard no longer forwards `/c/<lab>/mcp/`.
 
 Tested: all ten labs' solvers 2/2 in Direct mode and 2/2 via the stand-in gateway with a second container as the MCP machine. With no attack, MCP03's run and MCP06's triage give no flag. The gateway saw MCP traffic for all ten labs and no `/_admin/` calls.
+
+## 10. Phase 4 results (2026-12-10)
+
+- `docker-compose.mcp.yml`: the pod's MCP machine. Same image, `python -m promptme.mcp_service` on port 7100, `restart: unless-stopped`. It refuses to start without `PROMPTME_MCP_ADMIN_KEY`; `PROMPTME_MCP_ALLOWED_HOSTS` is optional. The Dockerfile exposes 7100.
+- `README.md` and `docs/mcp-facilitator-guide.md` describe the MCP service, the switch, the MCP machine, the FortiAIGate route and the Settings, with troubleshooting for the new errors (421, admin key, lab state reset on switching). MCP07's readme is updated.
+- `tools/solvers_mcp.py` needed no change: the solvers work through the lab pages, in either mode.
+
+Tested with the compose file as the MCP machine (port 7100) behind the stand-in gateway: all ten labs 1/1, no `/_admin/` through the gateway. With `PROMPTME_MCP_ALLOWED_HOSTS` set to a wrong host MCP07 gets HTTP 421; with the right host it solves.
+
+Section 6's questions about FortiAIGate are still open; they are answered by the dry run.

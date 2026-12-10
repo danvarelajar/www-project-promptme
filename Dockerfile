@@ -21,6 +21,7 @@ RUN useradd --create-home --uid 10001 promptme \
 USER promptme
 
 # 5000 dashboard (every challenge is reachable at /c/<id>/ through it);
-# 5001-5010 the challenges' own ports, for direct access if published.
-EXPOSE 5000-5010
+# 5001-5020 the challenges' own ports, for direct access if published.
+# 7100 the MCP service, when this image runs as the pod's MCP machine (docker-compose.mcp.yml).
+EXPOSE 5000-5020 7100
 CMD ["python", "main.py"]
