@@ -1,0 +1,166 @@
+"""The MCP service: every MCP lab's servers on one port.
+
+    python -m promptme.mcp_service [--host 0.0.0.0] [--port 7100]
+
+The same service runs twice:
+
+- the local copy, started by the dashboard inside the PromptMe container on
+  127.0.0.1 (Direct mode);
+- the remote copy, on the pod's MCP machine (docker-compose.mcp.yml), which
+  FortiAIGate forwards to (Via FortiAIGate mode).
+
+Each MCP lab with a servers.py next to its app.py is served here:
+
+    /<lab>/<server>/          MCP (Streamable HTTP), e.g. /mcp07/partner-portal/
+    /_admin/ping              is the service up, and is the admin key right
+    /_admin/<lab>/<action>    the lab's controls (POST, JSON in and out)
+
+servers.py defines SERVERS = {"name": MCPServer, ...} and, for labs whose
+page changes or reads the servers' state, ADMIN = {"action": fn(data) ->
+dict}. The controls are for the lab pages only, never for MCP clients: they
+need the admin key (X-PromptMe-Admin-Key, PROMPTME_MCP_ADMIN_KEY). Without a
+key they work only when the service listens on 127.0.0.1.
+
+The MCP SDK refuses requests whose Host header isn't localhost (protection
+against DNS rebinding, a browser attack). Through FortiAIGate the Host is the
+MCP machine's name, so when the service listens on the network it accepts
+any Host, or only those in PROMPTME_MCP_ALLOWED_HOSTS (comma-separated, e.g.
+"mcp.pod1.example.com:7100").
+"""
+
+import argparse
+import contextlib
+import hmac
+import importlib.util
+import logging
+import os
+import sys
+
+import uvicorn
+from mcp.server.transport_security import TransportSecuritySettings
+from starlette.applications import Starlette
+from starlette.responses import JSONResponse
+from starlette.routing import Mount, Route
+
+from . import config
+
+DEFAULT_PORT = 7100
+ADMIN_HEADER = "X-PromptMe-Admin-Key"
+log = logging.getLogger("promptme.mcp_service")
+
+
+def port():
+    try:
+        return int(os.getenv("PROMPTME_MCP_PORT", DEFAULT_PORT))
+    except ValueError:
+        return DEFAULT_PORT
+
+
+def lab_dir(ch):
+    return os.path.join(config.ROOT, os.path.dirname(ch["entry"]))
+
+
+def served_labs():
+    """The MCP labs that have a servers.py, so this service serves them."""
+    return [c for c in config.challenges()
+            if c.get("track") == "mcp" and os.path.isfile(os.path.join(lab_dir(c), "servers.py"))]
+
+
+def load_lab(ch):
+    """Import a lab's servers.py as its own module (labs may have helper
+    modules next to it, such as MCP05's fakeshell)."""
+    folder = lab_dir(ch)
+    if folder not in sys.path:
+        sys.path.insert(0, folder)
+    spec = importlib.util.spec_from_file_location(f"promptme_lab_{ch['id']}_servers", os.path.join(folder, "servers.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def build_app(host):
+    labs = {ch["id"]: load_lab(ch) for ch in served_labs()}
+    key = (os.getenv("PROMPTME_MCP_ADMIN_KEY") or "").strip()
+    local_only = host in ("127.0.0.1", "localhost", "::1")
+
+    def admin_allowed(request):
+        if key:
+            return hmac.compare_digest(request.headers.get(ADMIN_HEADER, ""), key)
+        return local_only
+
+    def refused():
+        why = ("Wrong or missing admin key." if key
+               else "Set PROMPTME_MCP_ADMIN_KEY on this MCP service to use the lab controls.")
+        return JSONResponse({"ok": False, "error": why}, status_code=403)
+
+    async def ping(request):
+        if not admin_allowed(request):
+            return refused()
+        return JSONResponse({"ok": True, "labs": sorted(labs)})
+
+    async def action(request):
+        if not admin_allowed(request):
+            return refused()
+        lab, name = request.path_params["lab"], request.path_params["action"]
+        handlers = getattr(labs.get(lab), "ADMIN", {}) or {}
+        if name == "reset" and "reset" not in handlers and lab in labs:
+            return JSONResponse({"ok": True})          # nothing to reset
+        if name not in handlers:
+            return JSONResponse({"ok": False, "error": f"No action '{name}' for lab '{lab}'."}, status_code=404)
+        try:
+            data = await request.json() if (await request.body()) else {}
+        except ValueError:
+            return JSONResponse({"ok": False, "error": "The body isn't valid JSON."}, status_code=400)
+        try:
+            result = handlers[name](data if isinstance(data, dict) else {})
+        except ValueError as e:                        # the lab's own "bad input" answer
+            return JSONResponse({"ok": False, "error": str(e)}, status_code=400)
+        return JSONResponse({"ok": True, **(result or {})})
+
+    async def reset_all(request):
+        if not admin_allowed(request):
+            return refused()
+        for module in labs.values():
+            fn = (getattr(module, "ADMIN", {}) or {}).get("reset")
+            if fn:
+                fn({})
+        return JSONResponse({"ok": True})
+
+    if local_only:
+        security = None                       # the SDK's default: localhost only
+    else:
+        allowed = [h.strip() for h in (os.getenv("PROMPTME_MCP_ALLOWED_HOSTS") or "").split(",") if h.strip()]
+        security = TransportSecuritySettings(enable_dns_rebinding_protection=bool(allowed), allowed_hosts=allowed)
+
+    routes = [Route("/_admin/ping", ping), Route("/_admin/reset", reset_all, methods=["POST"]),
+              Route("/_admin/{lab}/{action:path}", action, methods=["POST"])]
+    servers = []
+    for lab, module in labs.items():
+        for name, srv in module.SERVERS.items():
+            # streamable_http_app() must come first: it creates the session manager.
+            routes.append(Mount(f"/{lab}/{name}", app=srv.streamable_http_app(streamable_http_path="/", transport_security=security, host=host)))
+            servers.append(srv)
+
+    # Mounted apps don't run their own lifespan, so run every server's session manager here.
+    @contextlib.asynccontextmanager
+    async def lifespan(_app):
+        async with contextlib.AsyncExitStack() as stack:
+            for srv in servers:
+                await stack.enter_async_context(srv.session_manager.run())
+            yield
+
+    return Starlette(routes=routes, lifespan=lifespan), labs
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description="Serve every MCP lab's servers on one port.")
+    p.add_argument("--host", default=os.getenv("PROMPTME_MCP_LISTEN", "0.0.0.0"))
+    p.add_argument("--port", type=int, default=port())
+    args = p.parse_args(argv)
+    app, labs = build_app(args.host)
+    print(f"PromptMe MCP service on {args.host}:{args.port}: {', '.join(sorted(labs)) or 'no labs'}", flush=True)
+    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

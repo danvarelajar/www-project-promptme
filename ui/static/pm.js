@@ -243,6 +243,11 @@
     }
     function addEntry(e) {
       empty.remove();
+      if (e.kind === "note") {
+        list.append(h("div", { class: "pm-mcp-note muted", text: `${e.t} · ${e.text}` }));
+        list.scrollTop = list.scrollHeight;
+        return;
+      }
       const arrow = e.dir === "out" ? "→" : "←";
       const kindCls = e.kind === "error" || (e.kind === "http" && (!e.status || e.status >= 400)) ? "bad"
         : e.dir === "out" ? "out" : "in";
@@ -258,7 +263,7 @@
           h("span", { class: "srv", text: e.server }),
           h("b", { text: label(e) }),
           e.id != null ? h("span", { class: "muted", text: `#${e.id}` }) : null,
-          e.via !== "direct" ? h("span", { class: "pm-pill warn plain", text: e.via }) : null,
+          e.via === "gateway" ? h("span", { class: "pm-pill warn plain", text: "FortiAIGate" }) : null,
           h("span", { class: "t", text: e.t })),
         h("pre", { text: JSON.stringify(detail, null, 2) }));
       const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
@@ -350,7 +355,7 @@
             h("thead", null, h("tr", null, h("th", { text: "Server" }), h("th", { text: "Reached" }), h("th", { text: "Address" }))),
             h("tbody", null, servers.map((s) => h("tr", null,
               h("td", { class: "mono", text: s.name }),
-              h("td", null, h("span", { class: `pm-pill plain ${s.via === "direct" ? "" : "warn"}`, text: s.via })),
+              h("td", null, h("span", { class: `pm-pill plain ${s.via === "direct" ? "" : "warn"}`, text: s.via === "gateway" ? "FortiAIGate" : s.via })),
               h("td", { class: "mono", text: s.url })))))));
       } catch (e) { /* lab stopped */ }
     }

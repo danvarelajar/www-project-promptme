@@ -244,3 +244,4 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 .pm-levels a:hover:not(.on) { color: var(--fg); background: var(--surface-2); }
 .pm-hint { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .pm-hint-text { border-left: 3px solid var(--accent); padding: 4px 0 4px 12px; }
+.pm-mcp-note { font-size: 12px; padding: 6px 10px; border-left: 2px solid var(--line, #ccc); margin: 4px 0; }

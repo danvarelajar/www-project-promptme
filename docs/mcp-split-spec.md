@@ -1,6 +1,6 @@
 # PromptMe MCP track: MCP servers on their own machine
 
-Status: **draft, waiting for approval.** Nothing in this spec is built yet.
+Status: **approved 2026-12-10.** Phase 1 done (section 7).
 Branch: `8.0.3`.
 
 ## 1. Goal
@@ -136,3 +136,25 @@ Known side effects in FortiAIGate mode:
 1. Can FortiAIGate forward only some paths (`/mcp01/` … `/mcp10/`), or only everything? This affects how the guide describes the rule.
 2. Does FortiAIGate keep the `Mcp-Session-Id` header and stream `text/event-stream` answers? Both are needed by Streamable HTTP.
 3. HTTP or HTTPS between FortiAIGate and the MCP machine? The service speaks plain HTTP; HTTPS would need a certificate or a proxy in front.
+
+## 7. Phase 1 results (2026-12-10)
+
+Built:
+
+- `promptme/mcp_service.py`: the MCP service. The dashboard starts the local copy at boot (`launcher.ensure_mcp_service`, log in `logs/mcp-service.log`) and restarts it from the health check if it died; starting an MCP lab also makes sure it runs.
+- Settings: mode (Direct / Via FortiAIGate), FortiAIGate address and API key, MCP machine address, MCP admin key. Per-server overrides are gone. Saving a different mode resets every MCP lab on the copy that becomes active.
+- The inspector shows a line when the mode changes, and labels traffic through the gateway "FortiAIGate". After a switch the client opens a new MCP session on the new path.
+- Health check: in FortiAIGate mode, FortiAIGate reachable, MCP machine reachable, admin key accepted; in Direct mode, the local copy answers.
+- MCP05, MCP07, MCP08 and MCP09 each have a `servers.py`; their `app.py` is the page only. They no longer have an `mcp_port`. The other six labs still run their own servers in their own process (always direct) until phases 2 and 3.
+
+Found while testing: the MCP SDK refuses requests whose Host header isn't localhost (DNS-rebinding protection), so through a gateway every call got HTTP 421. The service now accepts any Host when it listens on the network; `PROMPTME_MCP_ALLOWED_HOSTS` pins it to a list. The local copy keeps the SDK's default.
+
+Tested:
+
+| Mode | Path | Result |
+|---|---|---|
+| Direct | local copy on 127.0.0.1:7100 | solvers 2/2 for each of the four labs; MCP07 and MCP05 assistants call their tools |
+| Via FortiAIGate | stand-in gateway → second container as the MCP machine (port 7200, admin key) | solvers 2/2 for each lab; MCP07 assistant calls its tools; the gateway saw only MCP calls, no `/_admin/` |
+| Switch | Direct → FortiAIGate → Direct | labs reset, inspector note, new session each time |
+
+The remote copy refuses `/_admin/` without the key (403) and accepts it with the key.

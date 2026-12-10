@@ -105,6 +105,11 @@ def start(ch, wait=45):
     if st["listening"]:
         raise LaunchError(f"Port {ch['port']} is already in use by another program. Stop it, then try again.")
 
+    if ch.get("track") == "mcp":
+        problem = ensure_mcp_service()
+        if problem:
+            raise LaunchError(problem)
+
     entry = os.path.join(config.ROOT, ch["entry"])
     if not os.path.isfile(entry):
         raise LaunchError(f"Challenge entry point not found: {ch['entry']}")
@@ -174,3 +179,47 @@ def stop(ch, timeout=5):
         send(signal.SIGKILL)
     _cleanup(ch["id"])
     return True
+
+
+# ------------------------------------------------------------ the MCP service
+
+SERVICE_ID = "mcp-service"
+
+
+def service_running():
+    return _alive(_read_pid(SERVICE_ID))
+
+
+def ensure_mcp_service(wait=30):
+    """Start the local copy of the MCP service (127.0.0.1 only) unless it
+    is already running. Returns "" when it answers, else the problem."""
+    from . import mcp_service
+    port = mcp_service.port()
+    if service_running() and port_open(port):
+        return ""
+    if not service_running() and port_open(port):
+        return f"Port {port} is already in use by another program, so the local MCP service can't start."
+    os.makedirs(config.LOG_DIR, exist_ok=True)
+    os.makedirs(config.RUN_DIR, exist_ok=True)
+    env = os.environ.copy()
+    env["PYTHONPATH"] = config.ROOT + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    env["PYTHONUNBUFFERED"] = "1"
+    env.pop("PROMPTME_MCP_ADMIN_KEY", None)        # local copy: 127.0.0.1 only, no key
+    log = open(log_path(SERVICE_ID), "w")
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "promptme.mcp_service", "--host", "127.0.0.1", "--port", str(port)],
+        cwd=config.ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+        start_new_session=True, close_fds=True,
+    )
+    log.close()
+    with open(_pid_path(SERVICE_ID), "w") as f:
+        f.write(str(proc.pid))
+    deadline = time.time() + wait
+    while time.time() < deadline:
+        if proc.poll() is not None:
+            _cleanup(SERVICE_ID)
+            return f"The local MCP service exited during start-up. See logs/{SERVICE_ID}.log."
+        if port_open(port):
+            return ""
+        time.sleep(0.3)
+    return f"The local MCP service did not start within {wait} seconds. See logs/{SERVICE_ID}.log."

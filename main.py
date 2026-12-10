@@ -38,18 +38,13 @@ def _public_settings():
         "embed_api_key_set": bool(s["embed_api_key"]),
         "mcp_gateway": s["mcp_gateway"],
         "mcp_gateway_api_key_set": bool(s["mcp_gateway_api_key"]),
-        "mcp_overrides": s["mcp_overrides"],
+        "mcp_mode": s["mcp_mode"],
+        "mcp_remote": s["mcp_remote"],
+        "mcp_admin_key_set": bool(s["mcp_admin_key"]),
         "tracks": s["tracks"],
         "debug_mode": s["debug_mode"],
         "models": s["models"],
     }
-
-
-def _mcp_servers():
-    """Every MCP lab server, for the per-server addresses in Settings."""
-    return [{"key": f"{c['id']}/{name}", "code": c["code"], "name": name,
-             "direct": f"/c/{c['id']}/mcp/{name}/"}
-            for c in config.challenges() if c.get("track") == "mcp" for name in c.get("mcp_servers", [])]
 
 
 def _health(force=False):
@@ -63,7 +58,7 @@ def _health(force=False):
     separate = llm.embed_separate()
     result = {"endpoint": llm.base_url(), "reachable": False, "error": None, "models": [], "missing": [],
               "embed_separate": separate, "embed_endpoint": llm.embed_base_url(), "embed_error": None, "embed_models": [],
-              "mcp_gateway": s["mcp_gateway"], "mcp_gateway_error": None}
+              "mcp_mode": s["mcp_mode"], "mcp_errors": []}
     missing = set()
     try:
         available = llm.list_models()
@@ -89,9 +84,11 @@ def _health(force=False):
     # With the model endpoint down everything is unreachable; list only what
     # we could actually check as missing.
     result["missing"] = sorted(missing) if result["reachable"] else []
-    # Only when the dashboard shows the MCP track does its gateway matter.
+    # Only when the dashboard shows the MCP track does the MCP setup matter.
     if s["tracks"] != "core":
-        result["mcp_gateway_error"] = mcp_host.gateway_status() or None
+        if s["mcp_mode"] == "direct":
+            launcher.ensure_mcp_service()   # restart the local copy if it died
+        result["mcp_errors"] = mcp_host.service_status()
     _health_cache.update(at=now, value=result)
     return result
 
@@ -126,7 +123,6 @@ def api_state():
         "settings": _public_settings(),
         "health": health,
         "challenges": [_challenge_view(c, solved, health) for c in config.challenges()],
-        "mcp_servers": _mcp_servers(),
     })
 
 
@@ -190,7 +186,12 @@ def api_settings():
             mcp_key = ""
         elif not mcp_key:
             mcp_key = None  # blank field keeps the saved key
-        overrides = data.get("mcp_overrides") if isinstance(data.get("mcp_overrides"), dict) else None
+        admin_key = data.get("mcp_admin_key")
+        if data.get("clear_mcp_admin_key"):
+            admin_key = ""
+        elif not admin_key:
+            admin_key = None  # blank field keeps the saved key
+        before = config.settings()["mcp_mode"]
         config.save_settings(
             ollama_host=data.get("ollama_host"),
             api_key=api_key,
@@ -198,12 +199,21 @@ def api_settings():
             embed_api_key=embed_key,
             mcp_gateway=data.get("mcp_gateway"),
             mcp_gateway_api_key=mcp_key,
-            mcp_overrides=overrides,
+            mcp_mode=data.get("mcp_mode"),
+            mcp_remote=data.get("mcp_remote"),
+            mcp_admin_key=admin_key,
             tracks=data.get("tracks"),
             debug_mode=data.get("debug_mode"),
             models=models,
         )
         _health_cache["value"] = None
+        after = config.settings()["mcp_mode"]
+        if after != before:
+            # The other copy has its own state: start every MCP lab afresh there.
+            try:
+                mcp_host.reset_all()
+            except Exception as e:   # reported by the health check too
+                return jsonify({**_public_settings(), "warning": f"Switched, but couldn't reset the MCP labs: {e}"})
     return jsonify(_public_settings())
 
 
@@ -231,4 +241,7 @@ def ui_kit_chat():
 
 
 if __name__ == "__main__":
+    problem = launcher.ensure_mcp_service()   # the local copy, for Direct mode
+    if problem:
+        print(problem, flush=True)
     run(app, 5000)

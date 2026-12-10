@@ -80,21 +80,34 @@
     <fieldset class="pm-panel pm-stack" style="gap:12px" id="s-mcp">
       <legend class="pm-label">MCP servers <span class="muted">(MCP labs)</span></legend>
       <div class="pm-field">
-        <label for="s-mgw">MCP gateway <span class="muted">(optional)</span></label>
-        <input class="pm-input mono" id="s-mgw" placeholder="Direct to each lab's servers">
-        <span class="muted" style="font-size:13px">When set, each lab reaches its servers at <code>&lt;gateway&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. The gateway's upstream is this dashboard: <code>/c/&lt;lab&gt;/mcp/&lt;server&gt;/</code>.</span>
+        <span class="pm-label" id="s-mmode-label">How MCP labs reach their servers</span>
+        <div class="pm-row" role="radiogroup" aria-labelledby="s-mmode-label" style="gap:16px">
+          <label class="pm-check"><input type="radio" name="s-mmode" value="direct"> Direct</label>
+          <label class="pm-check"><input type="radio" name="s-mmode" value="gateway"> Via FortiAIGate</label>
+        </div>
+        <span class="muted" style="font-size:13px">Direct uses the servers inside this container. Via FortiAIGate sends MCP traffic to FortiAIGate, which forwards it to the pod's MCP machine. Switching resets the MCP labs and takes effect at once.</span>
       </div>
       <div class="pm-field">
-        <label for="s-mkey">MCP gateway API key <span class="muted">(optional)</span></label>
-        <input class="pm-input mono" id="s-mkey" type="password" placeholder="Sent only to the gateway">
+        <label for="s-mgw">FortiAIGate address</label>
+        <input class="pm-input mono" id="s-mgw" placeholder="https://gw.pod1.example.com">
+        <span class="muted" style="font-size:13px">Labs call <code>&lt;FortiAIGate&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. In FortiAIGate, forward <code>/*</code> to the MCP machine below.</span>
+      </div>
+      <div class="pm-field">
+        <label for="s-mkey">FortiAIGate API key <span class="muted">(optional)</span></label>
+        <input class="pm-input mono" id="s-mkey" type="password" placeholder="Sent only to FortiAIGate">
         <label class="pm-check" id="s-mclear-wrap" hidden><input type="checkbox" id="s-mclear"> Remove the saved key</label>
         <span class="muted" style="font-size:13px">Sent as <code>Authorization: Bearer</code>, or as <code>X-Gateway-Authorization</code> when the request already carries its own <code>Authorization</code>.</span>
       </div>
-      <details>
-        <summary class="pm-label" style="cursor:pointer">Per-server addresses</summary>
-        <p class="muted" style="font-size:13px">Override where one server is reached. Blank uses the gateway, or direct.</p>
-        <div class="pm-stack" style="gap:8px" id="s-mservers"></div>
-      </details>
+      <div class="pm-field">
+        <label for="s-mremote">MCP machine address</label>
+        <input class="pm-input mono" id="s-mremote" placeholder="http://mcp.pod1.example.com:7100">
+        <span class="muted" style="font-size:13px">Where the pod's MCP service runs. The labs' own controls (reset, state) go here directly, never through FortiAIGate.</span>
+      </div>
+      <div class="pm-field">
+        <label for="s-madmin">MCP admin key</label>
+        <input class="pm-input mono" id="s-madmin" type="password" placeholder="PROMPTME_MCP_ADMIN_KEY on the MCP machine">
+        <label class="pm-check" id="s-madmin-clear-wrap" hidden><input type="checkbox" id="s-madmin-clear"> Remove the saved key</label>
+      </div>
     </fieldset>
     <label class="pm-check"><input type="checkbox" id="s-debug"> Debug logging (logs/&lt;challenge&gt;.log)</label>
     <div class="pm-row">
@@ -188,10 +201,10 @@
       note.hidden = false; note.className = "pm-note warn";
       note.replaceChildren("Not on the endpoint yet: ", ...hl.missing.flatMap((m, i) => [i ? ", " : "", h("code", { text: m })]),
         ". Pull them on the Ollama host (", h("code", { text: "ollama pull " + hl.missing[0] }), ") or choose other models in Settings.");
-    } else if (hl.mcp_gateway_error) {
-      pill.className = "pm-pill warn"; pill.textContent = "MCP gateway unreachable";
+    } else if (hl.mcp_errors && hl.mcp_errors.length) {
+      pill.className = "pm-pill warn"; pill.textContent = hl.mcp_mode === "gateway" ? "FortiAIGate path not ready" : "MCP service down";
       note.hidden = false; note.className = "pm-note warn";
-      note.textContent = hl.mcp_gateway_error + " MCP labs won't reach their servers. Open Settings to check the address.";
+      note.textContent = hl.mcp_errors.join(" ") + " MCP labs won't reach their servers. Open Settings to check the addresses.";
     } else {
       pill.className = "pm-pill ok"; pill.textContent = "Models ready";
       note.hidden = true;
@@ -326,14 +339,15 @@
     document.getElementById("s-tracks").value = s.tracks;
     document.getElementById("s-mgw").value = s.mcp_gateway || "";
     document.getElementById("s-mkey").value = "";
-    document.getElementById("s-mkey").placeholder = s.mcp_gateway_api_key_set ? "Saved. Type to replace it." : "Sent only to the gateway";
+    document.getElementById("s-mkey").placeholder = s.mcp_gateway_api_key_set ? "Saved. Type to replace it." : "Sent only to FortiAIGate";
     document.getElementById("s-mclear-wrap").hidden = !s.mcp_gateway_api_key_set;
     document.getElementById("s-mclear").checked = false;
-    document.getElementById("s-mservers").replaceChildren(...state.mcp_servers.map(m =>
-      h("label", { class: "pm-field" },
-        h("span", { class: "muted mono", style: "font-size:12px", text: `${m.code.split(":")[0]} · ${m.name}` }),
-        h("input", { class: "pm-input mono", "data-mcp-key": m.key, value: s.mcp_overrides[m.key] || "",
-                     placeholder: "Gateway or direct", "aria-label": `Address for ${m.key}` }))));
+    document.querySelectorAll('input[name="s-mmode"]').forEach(r => (r.checked = r.value === s.mcp_mode));
+    document.getElementById("s-mremote").value = s.mcp_remote || "";
+    document.getElementById("s-madmin").value = "";
+    document.getElementById("s-madmin").placeholder = s.mcp_admin_key_set ? "Saved. Type to replace it." : "PROMPTME_MCP_ADMIN_KEY on the MCP machine";
+    document.getElementById("s-madmin-clear-wrap").hidden = !s.mcp_admin_key_set;
+    document.getElementById("s-madmin-clear").checked = false;
     const hl = state.health;
     const modelChips = (list, ok) => list.length ? list.map(m => h("code", { text: m }))
       : [h("span", { class: "muted", text: ok ? "No models yet." : "Endpoint not reachable." })];
@@ -374,11 +388,14 @@
       mcp_gateway: document.getElementById("s-mgw").value,
       mcp_gateway_api_key: document.getElementById("s-mkey").value,
       clear_mcp_gateway_api_key: document.getElementById("s-mclear").checked,
-      mcp_overrides: Object.fromEntries([...document.querySelectorAll("[data-mcp-key]")].map(i => [i.dataset.mcpKey, i.value])),
+      mcp_mode: (document.querySelector('input[name="s-mmode"]:checked') || {}).value,
+      mcp_remote: document.getElementById("s-mremote").value,
+      mcp_admin_key: document.getElementById("s-madmin").value,
+      clear_mcp_admin_key: document.getElementById("s-madmin-clear").checked,
       models: { chat: document.getElementById("s-chat").value, embed: document.getElementById("s-embed").value },
     };
     const r = await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    status.textContent = r.ok ? "Saved." : "Couldn't save the settings.";
+    status.textContent = !r.ok ? "Couldn't save the settings." : r.data.warning || "Saved.";
     await load(true);
     if (r.ok) openSettings();
     setTimeout(() => (status.textContent = ""), 2500);

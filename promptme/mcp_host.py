@@ -45,29 +45,87 @@ class MCPError(RuntimeError):
 
 # ---------------------------------------------------------------- addresses
 
+LOCAL_SERVICE = "http://127.0.0.1:{port}"
+ADMIN_HEADER = "X-PromptMe-Admin-Key"
+
+
+def local_service():
+    from . import mcp_service
+    return LOCAL_SERVICE.format(port=mcp_service.port())
+
+
 def server_url(challenge_id, name):
-    """(url, via): where this server is reached, and how ("direct",
-    "gateway" or "override")."""
-    s = config.settings()
-    key = f"{challenge_id}/{name}"
-    if s["mcp_overrides"].get(key):
-        return s["mcp_overrides"][key] + "/", "override"
-    if s["mcp_gateway"]:
-        return f"{s['mcp_gateway']}/{challenge_id}/{name}/", "gateway"
+    """(url, via): where this server is reached, and how ("direct" or
+    "gateway")."""
     ch = config.challenge(challenge_id)
-    return f"http://127.0.0.1:{ch['mcp_port']}/mcp/{name}/", "direct"
+    if ch.get("mcp_port"):   # a lab not yet moved to the MCP service: its own servers, in its own process
+        return f"http://127.0.0.1:{ch['mcp_port']}/mcp/{name}/", "direct"
+    s = config.settings()
+    if s["mcp_mode"] == "gateway" and s["mcp_gateway"]:
+        return f"{s['mcp_gateway']}/{challenge_id}/{name}/", "gateway"
+    return f"{local_service()}/{challenge_id}/{name}/", "direct"
 
 
-def gateway_status(timeout=5):
-    """None when no gateway is set; else "" when it answers, or the error."""
-    base = config.settings()["mcp_gateway"]
-    if not base:
-        return None
+def _admin_base():
+    """(base URL, headers) of the MCP service copy in use: the lab controls
+    go there directly, never through the gateway."""
+    s = config.settings()
+    if s["mcp_mode"] == "gateway":
+        if not s["mcp_remote"]:
+            raise MCPError("The MCP machine's address isn't set. Set it in the dashboard Settings.")
+        return s["mcp_remote"], ({ADMIN_HEADER: s["mcp_admin_key"]} if s["mcp_admin_key"] else {})
+    return local_service(), {}
+
+
+def admin(challenge_id, action, data=None, timeout=15):
+    """Call one of the lab's controls on the MCP service; return its JSON."""
+    base, headers = _admin_base()
+    url = f"{base}/_admin/{challenge_id}/{action}"
     try:
-        requests.get(base + "/", timeout=timeout, verify=False)
-        return ""
+        r = requests.post(url, json=data or {}, headers=headers, timeout=timeout, verify=False)
     except requests.RequestException as e:
-        return f"Can't reach the MCP gateway at {base}: {e.__class__.__name__}."
+        raise MCPError(f"Can't reach the MCP service at {base} ({e.__class__.__name__}).")
+    try:
+        out = r.json()
+    except ValueError:
+        raise MCPError(f"The MCP service at {base} answered HTTP {r.status_code} with no JSON.", code=r.status_code)
+    if not out.get("ok"):
+        raise MCPError(out.get("error") or f"HTTP {r.status_code}", code=r.status_code)
+    return out
+
+
+def reset_all():
+    """Reset every MCP lab on the copy in use (after switching modes)."""
+    base, headers = _admin_base()
+    requests.post(f"{base}/_admin/reset", headers=headers, timeout=15, verify=False).raise_for_status()
+
+
+def service_status(timeout=5):
+    """Problems with the MCP setup for the current mode, as a list of
+    sentences (empty when all is well)."""
+    s = config.settings()
+    problems = []
+    if s["mcp_mode"] == "gateway":
+        if not s["mcp_gateway"]:
+            problems.append("Via FortiAIGate is on, but no FortiAIGate address is set.")
+        else:
+            try:
+                requests.get(s["mcp_gateway"] + "/", timeout=timeout, verify=False)
+            except requests.RequestException as e:
+                problems.append(f"Can't reach FortiAIGate at {s['mcp_gateway']} ({e.__class__.__name__}).")
+    try:
+        base, headers = _admin_base()
+    except MCPError as e:
+        return problems + [str(e)]
+    try:
+        r = requests.get(base + "/_admin/ping", headers=headers, timeout=timeout, verify=False)
+        if r.status_code == 403:
+            problems.append(f"The MCP service at {base} refused the admin key: {r.json().get('error', '')}")
+        elif r.status_code != 200:
+            problems.append(f"The MCP service at {base} answered HTTP {r.status_code}.")
+    except (requests.RequestException, ValueError) as e:
+        problems.append(f"Can't reach the MCP service at {base} ({e.__class__.__name__}).")
+    return problems
 
 
 # ---------------------------------------------------------------- the log
@@ -118,13 +176,22 @@ class Client:
 
     # -- wire
 
+    def _where(self):
+        """(url, via) for the next message. When Settings moved this server
+        (the Direct / Via FortiAIGate switch), the old MCP session is gone."""
+        url, via = server_url(self.challenge_id, self.name)
+        if self.url and url != self.url:
+            self.session_id = self.initialize_result = None
+            how = "via FortiAIGate" if via == "gateway" else "directly"
+            _record(self.log_key, kind="note", text=f"MCP mode changed: {self.name} is now reached {how}, at {url}. "
+                                                    "New MCP session; the lab was reset.")
+        self.url = url
+        return url, via
+
     def _send(self, body):
         """POST one JSON-RPC message; return the response message (or None
         for a notification). Every message both ways goes in the log."""
-        url, via = server_url(self.challenge_id, self.name)
-        if self.url and url != self.url:          # Settings changed: start over
-            self.session_id = self.initialize_result = None
-        self.url = url
+        url, via = self._where()
         headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
         if self.initialize_result:
             headers["MCP-Protocol-Version"] = self.initialize_result.get("protocolVersion", PROTOCOL_VERSION)
@@ -220,6 +287,7 @@ class Client:
         """Send a request and return its result. raw=True returns the whole
         response message, errors included (the console wants that)."""
         with self._lock:
+            self._where()   # a mode switch drops the session, so initialize again below
             if method == "initialize":
                 self.session_id = self.initialize_result = None
                 result = self.initialize()

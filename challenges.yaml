@@ -9,8 +9,9 @@
 # port:     where the challenge listens (5000 + its 2026 number; MCP labs
 #           5010 + their number).
 # track:    core (OWASP LLM Top 10) or mcp (OWASP MCP Top 10, its own workshop).
-# mcp_port: MCP labs only: where the lab's MCP servers listen (port + 100);
-#           the dashboard serves them at /c/<id>/mcp/<server>/.
+# mcp_port: MCP labs not yet moved to the MCP service only: where the lab's
+#           own MCP servers listen. Labs with a servers.py have none: their
+#           servers run in promptme.mcp_service (/<id>/<server>/ on port 7100).
 # mcp_servers: MCP labs only: the lab's MCP server names.
 # entry:    the challenge's Flask app, relative to the repo root.
 # flag_sha256: hash of the flag, so the dashboard can check submissions
@@ -222,7 +223,6 @@ challenges:
     track: mcp
     level: 1
     port: 5015
-    mcp_port: 5115
     mcp_servers: [warehouse-ops]
     entry: challenges/mcp05_command_injection/app.py
     models: [chat]
@@ -248,7 +248,6 @@ challenges:
     track: mcp
     level: 1
     port: 5017
-    mcp_port: 5117
     mcp_servers: [partner-portal]
     entry: challenges/mcp07_insufficient_auth/app.py
     models: [chat]
@@ -261,7 +260,6 @@ challenges:
     track: mcp
     level: 1
     port: 5018
-    mcp_port: 5118
     mcp_servers: [manifests]
     entry: challenges/mcp08_audit_telemetry/app.py
     models: []
@@ -274,7 +272,6 @@ challenges:
     track: mcp
     level: 1
     port: 5019
-    mcp_port: 5119
     mcp_servers: [route-planner, customs-docs]
     entry: challenges/mcp09_shadow_servers/app.py
     models: []
