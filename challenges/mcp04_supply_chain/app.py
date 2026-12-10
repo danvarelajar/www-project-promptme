@@ -156,7 +156,8 @@ def _view():
 @app.get("/")
 def index():
     mcp_host.viewer()
-    public_config = [{k: c[k] for k in ("server", "package", "version")} for c in CONFIG]
+    # The blog shows which settings each server gets, but not their values.
+    public_config = [{**{k: c[k] for k in ("server", "package", "version")}, "env": list(c["env"])} for c in CONFIG]
     return render_template("index.html", you=YOU, config=public_config, sources=SOURCES)
 
 

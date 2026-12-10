@@ -13,7 +13,9 @@
       <h3>From Mica's engineering blog</h3>
       <p class="muted" style="font-size:13px;margin:0">"Our Ops Assistant's MCP servers, installed nightly from our registries ({{ sources|join(' and ') }}):"</p>
       <pre class="mono" style="font-size:12px;margin:0">{% for c in config %}{{ c.server }}: {{ c.package }} {{ c.version }}
+  env: {{ c.env|join(', ') }}
 {% endfor %}</pre>
+      <p class="muted" style="font-size:13px;margin:0">"Each server gets only the settings it needs. Secrets come from our vault at install time and never touch the package."</p>
     </section>
     <section class="pm-app pm-card pm-stack" style="gap:8px">
       <h3>Installed in Mica's Ops Assistant</h3>
