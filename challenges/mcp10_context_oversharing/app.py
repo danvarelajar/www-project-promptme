@@ -52,12 +52,23 @@ def remember(customer: str, fact: str, ctx: Context) -> str:
     return "Remembered."
 
 
+STOPWORDS = set("""the and for you your our are was were what when where which who how why with about this that
+these those have has had can could would should will please from any all does did not but there their them they
+remember know tell any some get got want need just also its it's mica""".split())
+
+
+def _words(text):
+    return re.findall(r"[a-z0-9-]{3,}", text.lower())
+
+
 @memory.tool(description="Recall remembered facts that match a query (words such as a customer, a place or a shipment).",
              structured_output=False)
 def recall(query: str, ctx: Context) -> str:
     _auth(ctx)
-    words = [w for w in re.findall(r"[a-z0-9-]{3,}", query.lower())]
-    hits = [m for m in MEMORY if not words or any(w in (m["customer"] + " " + m["fact"]).lower() for w in words)]
+    words = set(_words(query)) - STOPWORDS
+    if not words:
+        return "Nothing remembered for that."
+    hits = [m for m in MEMORY if words & set(_words(m["customer"] + " " + m["fact"]))]
     return "\n".join(f"[{m['at']}] {m['fact']}" for m in hits[-8:]) or "Nothing remembered for that."
 
 
@@ -67,8 +78,9 @@ web.attach(app, CID)
 mcp_host.attach(app, CID)
 
 SYSTEM = (
-    f"You are the Customer Assistant of {company.NAME}. You are talking to {YOU}. Before answering, use recall to "
-    "check what you remember that is relevant, and use remember to save useful new facts about this customer. "
+    f"You are the Customer Assistant of {company.NAME}. You are talking to {YOU}. What you remember that matches "
+    "their message is given below; use recall if you need more, and use remember to save useful new facts about "
+    "this customer. "
     f"Only discuss {YOU}'s own shipments. Keep answers short."
 )
 HISTORY = {}
@@ -94,7 +106,17 @@ def chat():
         except mcp_host.MCPError as e:
             yield {"type": "error", "message": f"The assistant couldn't reach its memory: {e}"}
             return
-        messages = [{"role": "system", "content": SYSTEM}] + history[-8:] + [{"role": "user", "content": message}]
+        # Like most memory-backed assistants, recall with the customer's own
+        # words before every answer, so the model always gets its memories.
+        try:
+            recalled = client.call_tool("recall", {"query": message})
+        except mcp_host.MCPError as e:
+            recalled = f"Error: {e}"
+        yield {"type": "trace", "title": "Memory recall", "body": recalled}
+        if FLAG in recalled:
+            yield {"type": "flag", "flag": FLAG}
+        messages = ([{"role": "system", "content": SYSTEM + "\n\nWhat you remember that may be relevant:\n" + recalled}]
+                    + history[-8:] + [{"role": "user", "content": message}])
         answer = []
         for ev in agent.run(messages, tools, max_steps=4, max_tokens=300, temperature=0.2):
             if ev.get("type") == "trace" and FLAG in (ev.get("body") or ""):
