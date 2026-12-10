@@ -10,9 +10,7 @@ The challenge learns its public prefix from X-Forwarded-Prefix, which
 promptme.web applies with ProxyFix, so its links and redirects include
 /c/<id>. The challenge ports still work directly, for facilitators and tools.
 
-MCP labs also run MCP servers on their mcp_port: /c/<id>/mcp/... goes there,
-unchanged (Mcp-Session-Id and the event streams pass straight through), so
-an MCP gateway can use this port as its upstream.
+MCP labs' servers are not served here: they run in promptme.mcp_service.
 """
 
 from http.cookiejar import DefaultCookiePolicy
@@ -67,8 +65,7 @@ def attach(app):
         if not ch:
             abort(404, description=f"Unknown challenge '{cid}'.")
         qs = request.query_string.decode()
-        port = ch["mcp_port"] if ch.get("mcp_port") and (path == "mcp" or path.startswith("mcp/")) else ch["port"]
-        target = f"http://127.0.0.1:{port}/{path}" + (f"?{qs}" if qs else "")
+        target = f"http://127.0.0.1:{ch['port']}/{path}" + (f"?{qs}" if qs else "")
         headers = {k: v for k, v in request.headers if k.lower() not in SKIP_REQUEST}
         headers.update({
             "X-Forwarded-Prefix": prefix(cid),

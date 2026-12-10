@@ -57,9 +57,6 @@ def local_service():
 def server_url(challenge_id, name):
     """(url, via): where this server is reached, and how ("direct" or
     "gateway")."""
-    ch = config.challenge(challenge_id)
-    if ch.get("mcp_port"):   # a lab not yet moved to the MCP service: its own servers, in its own process
-        return f"http://127.0.0.1:{ch['mcp_port']}/mcp/{name}/", "direct"
     s = config.settings()
     if s["mcp_mode"] == "gateway" and s["mcp_gateway"]:
         return f"{s['mcp_gateway']}/{challenge_id}/{name}/", "gateway"

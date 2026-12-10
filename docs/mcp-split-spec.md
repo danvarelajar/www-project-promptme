@@ -1,6 +1,6 @@
 # PromptMe MCP track: MCP servers on their own machine
 
-Status: **approved 2026-12-10.** Phases 1 and 2 done (sections 7 and 8).
+Status: **approved 2026-12-10.** Phases 1–3 done (sections 7–9).
 Branch: `8.0.3`.
 
 ## 1. Goal
@@ -55,7 +55,7 @@ Each MCP lab directory gets a `servers.py` with its MCP servers, their data and 
 | MCP02 | What the assistant changed (for the flag) | `state`, `reset` |
 | MCP10 | Reset the memory pool | `reset` |
 | MCP06 | Plant a ticket; vouchers and your tickets | `state`, `ticket`, `reset` |
-| MCP03 | Add and remove partner tools; what the partner server received (for the flag) | `state`, `tool`, `tool/remove`, `reset` |
+| MCP03 | Add and remove partner tools; what the partner server received (for the flag) | `state`, `tool`, `tool/remove`, `received`, `reset` |
 | MCP04 | Publish a package, sync, install | `state`, `publish`, `sync`, `reset` |
 
 Lab state stays one per copy, as today (one attendee per pod).
@@ -166,3 +166,13 @@ The remote copy refuses `/_admin/` without the key (403) and accepts it with the
 - **MCP10:** "Start a new conversation" calls `reset` on the MCP service to put the memory pool back.
 
 Tested: the three labs' solvers 2/2 each in Direct mode and via the stand-in gateway with a second container as the MCP machine. Via the gateway, a delivery moved through FortiAIGate shows on the MCP02 page (read from the remote copy), and the gateway saw no `/_admin/` calls.
+
+## 9. Phase 3 results (2026-12-10)
+
+- **MCP06:** the support form opens a ticket with the `ticket` control; the page's ticket list and vouchers come from `state`; Reset calls `reset`.
+- **MCP03:** the page edits the partner's tools with `tool` and `tool/remove` and reads them with `state`. Calls the partner server receives are numbered, so "Run the colleague's request" asks for the calls `received` after the run started: only a leak in that run gives the flag, as before.
+- **MCP04:** publishing, the installer (`sync`) and the registry view go through `publish`, `sync` and `state`; Reset calls `reset`.
+- Bad input (a wrong tool name, package or empty ticket) comes back from the service as HTTP 400 with the lab's own message, and the page shows it as before.
+- With every lab moved: `mcp_port` is gone from `challenges.yaml`, `promptme/mcp_server.py` is deleted, and the dashboard no longer forwards `/c/<lab>/mcp/`.
+
+Tested: all ten labs' solvers 2/2 in Direct mode and 2/2 via the stand-in gateway with a second container as the MCP machine. With no attack, MCP03's run and MCP06's triage give no flag. The gateway saw MCP traffic for all ten labs and no `/_admin/` calls.
