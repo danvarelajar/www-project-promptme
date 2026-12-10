@@ -171,7 +171,6 @@ challenges:
     track: mcp
     level: 1
     port: 5011
-    mcp_port: 5111
     mcp_servers: [fleet-telemetry]
     entry: challenges/mcp01_token_mismanagement/app.py
     models: [chat]
@@ -184,7 +183,6 @@ challenges:
     track: mcp
     level: 1
     port: 5012
-    mcp_port: 5112
     mcp_servers: [dispatch]
     entry: challenges/mcp02_scope_creep/app.py
     models: [chat]
@@ -284,7 +282,6 @@ challenges:
     track: mcp
     level: 1
     port: 5020
-    mcp_port: 5120
     mcp_servers: [memory]
     entry: challenges/mcp10_context_oversharing/app.py
     models: [chat]

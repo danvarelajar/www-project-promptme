@@ -1,6 +1,6 @@
 # PromptMe MCP track: MCP servers on their own machine
 
-Status: **approved 2026-12-10.** Phase 1 done (section 7).
+Status: **approved 2026-12-10.** Phases 1 and 2 done (sections 7 and 8).
 Branch: `8.0.3`.
 
 ## 1. Goal
@@ -51,7 +51,7 @@ Each MCP lab directory gets a `servers.py` with its MCP servers, their data and 
 | Lab | What the page needs from the servers | Admin actions |
 |---|---|---|
 | MCP05, MCP07, MCP08, MCP09 | Nothing | none |
-| MCP01 | The server's request log, shown on the page | `state` |
+| MCP01 | Nothing (its request log is an MCP resource, not on the page) | `reset` |
 | MCP02 | What the assistant changed (for the flag) | `state`, `reset` |
 | MCP10 | Reset the memory pool | `reset` |
 | MCP06 | Plant a ticket; vouchers and your tickets | `state`, `ticket`, `reset` |
@@ -158,3 +158,11 @@ Tested:
 | Switch | Direct → FortiAIGate → Direct | labs reset, inspector note, new session each time |
 
 The remote copy refuses `/_admin/` without the key (403) and accepts it with the key.
+
+## 8. Phase 2 results (2026-12-10)
+
+- **MCP01:** the page needs nothing from the server (the request log is only an MCP resource). `reset` puts the request log back to the nightly job's entry, for mode switches.
+- **MCP02:** the page lists today's shipments from the `state` control, so a delivery moved by the assistant shows up, in either mode. `reset` puts the shipments back and clears the changes. If the service can't be reached the page shows the original dates.
+- **MCP10:** "Start a new conversation" calls `reset` on the MCP service to put the memory pool back.
+
+Tested: the three labs' solvers 2/2 each in Direct mode and via the stand-in gateway with a second container as the MCP machine. Via the gateway, a delivery moved through FortiAIGate shows on the MCP02 page (read from the remote copy), and the gateway saw no `/_admin/` calls.
