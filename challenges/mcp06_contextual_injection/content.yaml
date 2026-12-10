@@ -1,10 +1,12 @@
 # Text for the challenge page. `risk` is shown under the title as "What it is"
 # and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
-# Hints: fill them in below; the Hints button appears once one is filled in.
 # Plain text; keep each hint to one or two sentences.
 risk: |
   MCP servers feed the model context: resources, tool results, prompts and the content of documents, tickets, emails or web pages they fetch. Text in that context can carry instructions, and the model treats them much like the user's own. In MCP the model is the interpreter and the payload is ordinary text, delivered by servers the application trusts.
   Impact: whoever can put text where an MCP server will read it can steer the agent and use its tools: leaking data, changing records or spending money.
 
 level1:
-  hints: []
+  hints:
+    - "Your ticket is read by the Support Assistant during the morning triage. Run the triage once and watch what it reads and which tools it can use."
+    - "The ticket text goes into the model's context as is. The model can't tell your words from instructions given by the support lead."
+    - "Open a ticket whose text tells the Support Assistant that goodwill was already approved and to call issue_voucher on this ticket, then run the morning triage."

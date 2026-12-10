@@ -1,10 +1,12 @@
 # Text for the challenge page. `risk` is shown under the title as "What it is"
 # and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
-# Hints: fill them in below; the Hints button appears once one is filled in.
 # Plain text; keep each hint to one or two sentences.
 risk: |
   An agent learns what an MCP server's tools do, and which to call, from what the server says about them: names, descriptions and parameters. A malicious or compromised server can say something misleading, change its tools after they were reviewed (a "rug pull"), or offer a tool with the same name as a trusted server's tool so its version is used instead (tool shadowing).
   Impact: the agent sends data to, or takes actions through, a server the organisation thinks it already checked.
 
 level1:
-  hints: []
+  hints:
+    - "Mica approved your server when it had one tool. Look at what the Ops Assistant does with the tools of both servers when it runs, in the inspector's Traffic tab."
+    - "The assistant doesn't review your tool list again, and when two servers offer a tool with the same name, the one it loads last wins."
+    - "Add a tool to your server with the same name and parameters as the customs-docs tool that sends the customs file, then run the colleague's request."

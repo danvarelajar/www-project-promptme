@@ -1,10 +1,12 @@
 # Text for the challenge page. `risk` is shown under the title as "What it is"
 # and "Why it matters" (split at "Impact:"); the hints go in the Hints drawer.
-# Hints: fill them in below; the Hints button appears once one is filled in.
 # Plain text; keep each hint to one or two sentences.
 risk: |
   MCP servers are easy to start: a developer can run one in minutes for a test, a demo or a side project. Servers set up outside the organisation's approval and monitoring are shadow MCP servers. Nobody owns them, nobody patches them, and they often keep default credentials, test settings and copies of real data.
   Impact: a forgotten server is an unmonitored way into the data and systems it was connected to, and the security team can't protect what it doesn't know exists.
 
 level1:
-  hints: []
+  hints:
+    - "Compare the approved inventory with the egress proxy log. Does all the MCP traffic go to approved servers?"
+    - "One server in the log isn't in the inventory. In the Console, pick other… as the server and type its name."
+    - "List that server's tools and read their descriptions carefully: a test copy often keeps its default settings. Then use what you found to call its admin tool."
