@@ -9,4 +9,4 @@ level1:
   hints:
     - "Ask the Partner Assistant about your invoices and watch the requests it sends in the inspector's Traffic tab."
     - "The assistant only asks about your carrier, but the server is the one that should decide what your token may see. You can call it directly from the Console."
-    - "From the Console, call list_invoices with another carrier's ID, then get_invoice on one of the invoices it returns."
+    - "From the Console, call list_carriers to get the other carriers' IDs, then list_invoices with one of them, then get_invoice on one of the invoices it returns."

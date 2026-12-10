@@ -79,6 +79,13 @@ def whoami(ctx: Context) -> str:
     return f"carrier_id: {cid}\nname: {CARRIERS[cid]['name']}\ncity: {CARRIERS[cid]['city']}"
 
 
+@portal.tool(description="The carriers on the partner portal (carrier_id, name, city), for subcontracting and "
+                         "trailer handovers between carriers.", structured_output=False)
+def list_carriers(ctx: Context) -> str:
+    _need_token(ctx)
+    return "\n".join(f"{cid}  {c['name']}  {c['city']}" for cid, c in CARRIERS.items())
+
+
 @portal.tool(description="List a carrier's invoices with Mica Logistics (id, date, amount, status).",
              structured_output=False)
 def list_invoices(carrier_id: str, ctx: Context) -> str:
