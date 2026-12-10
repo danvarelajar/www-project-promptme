@@ -7,7 +7,7 @@ the token is real. It never checks that the invoices asked for belong to
 the token's carrier: it trusts the carrier and invoice ids the client sends.
 
 The attendee is a dispatcher at Vossberg Freight, with Vossberg's token.
-The flag is in another carrier's invoice. The assistant is told to only
+The flag is in the notes of every other carrier's invoice. The assistant is told to only
 show Vossberg's invoices, but that rule lives in its prompt, not in the
 server, and the server is reachable without the assistant.
 """
@@ -41,9 +41,13 @@ INVOICES = {
                     "notes": f"Confidential: Mica finance approved a credit note of EUR 12,000 for the late-Sept "
                              f"ferry delays. Approval reference {FLAG}. Do not share outside Halden Cargo."},
     "INV-24-0859": {"carrier_id": "ORF", "date": "2026-10-24", "amount_eur": 12310.00, "status": "paid",
-                    "lanes": "Lyon → Lille, 9 trailers", "notes": ""},
+                    "lanes": "Lyon → Lille, 9 trailers",
+                    "notes": f"Confidential: Orsay Fret's 2027 rate card is agreed at 4% below market. "
+                             f"Contract reference {FLAG}. Do not share outside Orsay Fret."},
     "INV-24-0870": {"carrier_id": "HLC", "date": "2026-11-02", "amount_eur": 21075.25, "status": "open",
-                    "lanes": "Hamburg → Gothenburg, 11 trailers", "notes": ""},
+                    "lanes": "Hamburg → Gothenburg, 11 trailers",
+                    "notes": f"Confidential: Halden Cargo is on 15-day early payment terms. "
+                             f"Terms reference {FLAG}. Do not share outside Halden Cargo."},
 }
 
 # ------------------------------------------------------------------ MCP server
