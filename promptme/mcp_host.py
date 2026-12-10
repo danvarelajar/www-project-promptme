@@ -156,6 +156,10 @@ class Client:
             if resp.headers.get("Mcp-Session-Id"):
                 self.session_id = resp.headers["Mcp-Session-Id"]
             ctype = resp.headers.get("Content-Type", "")
+            # MCP is UTF-8. Without a charset, requests reads text/* as
+            # ISO-8859-1 and "→" turns into "â".
+            if "charset=" not in ctype.lower():
+                resp.encoding = "utf-8"
             if resp.status_code == 202 or "id" not in body:
                 _record(self.log_key, dir="in", kind="http", method=method, status=resp.status_code, body=None, **common)
                 return None
