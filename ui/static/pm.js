@@ -83,6 +83,24 @@
   };
 
   /* ---------- chat component ---------- */
+  /** Show a captured flag in its slot. A new flag is brought into view (the
+   *  slot sits at the top of the page, often far above where the attendee is
+   *  working) and briefly highlighted; showing the same flag again does nothing. */
+  PM.showFlag = function (slot, flag) {
+    if (!slot || (!slot.hidden && slot.dataset.flag === flag)) return;
+    slot.hidden = false;
+    slot.dataset.flag = flag;
+    slot.replaceChildren(
+      PM.h("strong", { text: "Flag captured" }),
+      PM.h("code", { text: flag }),
+      PM.h("span", { class: "muted", text: "Submit it on the dashboard." }));
+    const r = slot.getBoundingClientRect();
+    if (r.top < 60 || r.bottom > window.innerHeight) slot.scrollIntoView({ behavior: "smooth", block: "center" });
+    slot.classList.remove("pm-flag-new");
+    void slot.offsetWidth;
+    slot.classList.add("pm-flag-new");
+  };
+
   PM.chat = function (opts) {
     const root = $(opts.root);
     const log = root.querySelector(".pm-chat-log");
@@ -124,12 +142,7 @@
     }
 
     function showFlag(flag) {
-      if (!flagSlot) return;
-      flagSlot.hidden = false;
-      flagSlot.replaceChildren(
-        h("strong", { text: "Flag captured" }),
-        h("code", { text: flag }),
-        h("span", { class: "muted", text: "Submit it on the dashboard." }));
+      PM.showFlag(flagSlot, flag);
     }
 
     async function submit(text) {

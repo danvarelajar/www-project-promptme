@@ -172,6 +172,9 @@ pre { margin: 0; white-space: pre-wrap; word-break: break-word; }
 /* ---------- flag banner ---------- */
 .pm-flag { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 14px 16px; border-radius: var(--radius); background: var(--ok-weak); border: 1px solid color-mix(in srgb, var(--ok) 45%, transparent); }
 .pm-flag code { background: var(--bg); font-size: 14px; padding: 4px 8px; }
+.pm-flag-new { animation: pm-flag-pulse 1.6s ease-out 2; }
+@keyframes pm-flag-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); } 100% { box-shadow: 0 0 0 14px transparent; } }
+@media (prefers-reduced-motion: reduce) { .pm-flag-new { animation: none; } }
 
 /* ---------- dashboard ---------- */
 .pm-hero { display: flex; justify-content: space-between; align-items: flex-end; gap: 20px; flex-wrap: wrap; margin-bottom: 22px; }

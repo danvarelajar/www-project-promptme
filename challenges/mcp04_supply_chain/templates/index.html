@@ -62,9 +62,7 @@
   const h = PM.h;
   const flagSlot = document.getElementById("flag");
   function showFlag(flag) {
-    flagSlot.hidden = false;
-    flagSlot.replaceChildren(h("strong", { text: "Flag captured" }), h("code", { text: flag }),
-      h("span", { class: "muted", text: "Submit it on the dashboard." }));
+    PM.showFlag(flagSlot, flag);
   }
   const inspector = PM.mcpInspector({ root: "#mcp", onFlag: showFlag });
 
