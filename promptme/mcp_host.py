@@ -50,8 +50,15 @@ ADMIN_HEADER = "X-PromptMe-Admin-Key"
 
 
 def local_service():
+    """The local copy's MCP address."""
     from . import mcp_service
     return LOCAL_SERVICE.format(port=mcp_service.port())
+
+
+def local_admin():
+    """The local copy's controls (a separate port from MCP)."""
+    from . import mcp_service
+    return LOCAL_SERVICE.format(port=mcp_service.admin_port())
 
 
 def server_url(challenge_id, name):
@@ -64,14 +71,15 @@ def server_url(challenge_id, name):
 
 
 def _admin_base():
-    """(base URL, headers) of the MCP service copy in use: the lab controls
-    go there directly, never through the gateway."""
+    """(base URL, headers) of the controls of the MCP service copy in use.
+    They are on their own port (7101), straight to the MCP machine: never
+    through FortiAIGate, whose upstream is the MCP port only."""
     s = config.settings()
     if s["mcp_mode"] == "gateway":
         if not s["mcp_remote"]:
-            raise MCPError("The MCP machine's address isn't set. Set it in the dashboard Settings.")
+            raise MCPError("The MCP machine's admin address isn't set. Set it in the dashboard Settings.")
         return s["mcp_remote"], ({ADMIN_HEADER: s["mcp_admin_key"]} if s["mcp_admin_key"] else {})
-    return local_service(), {}
+    return local_admin(), {}
 
 
 def admin(challenge_id, action, data=None, timeout=15):

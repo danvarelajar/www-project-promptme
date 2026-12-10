@@ -36,9 +36,16 @@ export PROMPTME_MCP_ADMIN_KEY=<a long random string>
 docker-compose -f docker-compose.mcp.yml up -d --build
 ```
 
-It needs no model and no data volume. It listens on port 7100; PromptMe and FortiAIGate must both reach it.
+It needs no model and no data volume. It listens on two ports:
 
-**FortiAIGate:** one route, `/*` → `http://<MCP machine>:7100/*`. Every lab and server is under it, MCP09's unlisted server included. If FortiAIGate can forward only some paths, forwarding `/mcp01/` … `/mcp10/` is enough: the labs' controls (`/_admin/`) never go through it.
+| Port | What | Who reaches it |
+|---|---|---|
+| 7100 | MCP only (`/<lab>/<server>/`) | FortiAIGate |
+| 7101 | The labs' controls (`/_admin/…`: reset, opening a ticket, publishing a package…), with the admin key | PromptMe only. Never give FortiAIGate a route to it. |
+
+The controls don't exist on 7100, so nothing that goes through FortiAIGate can reach them.
+
+**FortiAIGate:** one route, `/*` → `http://<MCP machine>:7100/*`. Every lab and server is under it, MCP09's unlisted server included.
 
 **PromptMe Settings:**
 
@@ -47,7 +54,7 @@ It needs no model and no data volume. It listens on port 7100; PromptMe and Fort
 | How MCP labs reach their servers | **Via FortiAIGate** |
 | FortiAIGate address | FortiAIGate's address, e.g. `https://gw.pod1.example.com`. Labs call `<FortiAIGate>/<lab>/<server>/`. |
 | FortiAIGate API key | If FortiAIGate needs one. It's sent as `Authorization: Bearer <key>`, or as `X-Gateway-Authorization: Bearer <key>` when the request already carries its own `Authorization` (several labs use their own tokens). |
-| MCP machine address | `http://<MCP machine>:7100`. The labs' own controls (reset, opening a ticket, publishing a package…) go here directly, never through FortiAIGate. |
+| MCP machine admin address | `http://<MCP machine>:7101`. The labs' own controls go here directly, never through FortiAIGate. |
 | MCP admin key | The same `PROMPTME_MCP_ADMIN_KEY`. Without it the MCP machine refuses the controls. |
 
 The health pill checks, in FortiAIGate mode, that FortiAIGate answers, that the MCP machine answers and that it accepts the admin key ("FortiAIGate path not ready" otherwise); in Direct mode, that the local MCP service runs ("MCP service down"). The Servers tab in each lab's inspector shows the address actually used.
@@ -127,7 +134,7 @@ Measured on a 4 vCPU / 8 GB VM: every lab 3/3; protocol labs under a second, age
 | Inspector shows "HTTP 401 via the gateway" | FortiAIGate rejected the request: check **FortiAIGate API key**, or how FortiAIGate expects its key. |
 | "Can't reach the MCP server … at <FortiAIGate>/…" | FortiAIGate isn't reachable from PromptMe, or its route to the MCP machine is missing. Switch to **Direct** while you fix it. |
 | "HTTP 421 … Invalid Host header" | `PROMPTME_MCP_ALLOWED_HOSTS` is set on the MCP machine and doesn't include the Host FortiAIGate sends. Add it, or unset the variable. |
-| A lab's buttons fail with "Couldn't reach …" or "refused the admin key" | The **MCP machine address** or **MCP admin key** in Settings is wrong, or the MCP machine is down. |
+| A lab's buttons fail with "Couldn't reach …" or "refused the admin key" | The **MCP machine admin address** (port 7101) or **MCP admin key** in Settings is wrong, port 7101 isn't open from PromptMe, or the MCP machine is down. |
 | Gateway works for some labs but not MCP09's unlisted server | FortiAIGate's routes list servers one by one; forward everything under `/mcp09/`. |
 | Console answers "No MCP server named …" | Only MCP09 lets the console name servers outside the lab's list. |
 | An assistant answers but never uses its tools | The model is busy or was unloaded; wait a few seconds and ask again. Check `OLLAMA_KEEP_ALIVE`. |

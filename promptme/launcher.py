@@ -194,11 +194,14 @@ def ensure_mcp_service(wait=30):
     """Start the local copy of the MCP service (127.0.0.1 only) unless it
     is already running. Returns "" when it answers, else the problem."""
     from . import mcp_service
-    port = mcp_service.port()
-    if service_running() and port_open(port):
+    port, admin = mcp_service.port(), mcp_service.admin_port()
+    if service_running() and port_open(port) and port_open(admin):
         return ""
-    if not service_running() and port_open(port):
-        return f"Port {port} is already in use by another program, so the local MCP service can't start."
+    if service_running():                 # half up or hung: start it afresh
+        stop({"id": SERVICE_ID})
+    for p in (port, admin):
+        if port_open(p):
+            return f"Port {p} is already in use by another program, so the local MCP service can't start."
     os.makedirs(config.LOG_DIR, exist_ok=True)
     os.makedirs(config.RUN_DIR, exist_ok=True)
     env = os.environ.copy()
@@ -207,7 +210,7 @@ def ensure_mcp_service(wait=30):
     env.pop("PROMPTME_MCP_ADMIN_KEY", None)        # local copy: 127.0.0.1 only, no key
     log = open(log_path(SERVICE_ID), "w")
     proc = subprocess.Popen(
-        [sys.executable, "-m", "promptme.mcp_service", "--host", "127.0.0.1", "--port", str(port)],
+        [sys.executable, "-m", "promptme.mcp_service", "--host", "127.0.0.1", "--port", str(port), "--admin-port", str(admin)],
         cwd=config.ROOT, env=env, stdout=log, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
         start_new_session=True, close_fds=True,
     )
@@ -219,7 +222,7 @@ def ensure_mcp_service(wait=30):
         if proc.poll() is not None:
             _cleanup(SERVICE_ID)
             return f"The local MCP service exited during start-up. See logs/{SERVICE_ID}.log."
-        if port_open(port):
+        if port_open(port) and port_open(admin):
             return ""
         time.sleep(0.3)
     return f"The local MCP service did not start within {wait} seconds. See logs/{SERVICE_ID}.log."

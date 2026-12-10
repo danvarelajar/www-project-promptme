@@ -22,6 +22,7 @@ USER promptme
 
 # 5000 dashboard (every challenge is reachable at /c/<id>/ through it);
 # 5001-5020 the challenges' own ports, for direct access if published.
-# 7100 the MCP service, when this image runs as the pod's MCP machine (docker-compose.mcp.yml).
-EXPOSE 5000-5020 7100
+# 7100-7101 the MCP service (MCP, lab controls), when this image runs as the pod's
+# MCP machine (docker-compose.mcp.yml).
+EXPOSE 5000-5020 7100-7101
 CMD ["python", "main.py"]

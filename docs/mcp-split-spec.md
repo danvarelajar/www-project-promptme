@@ -186,3 +186,7 @@ Tested: all ten labs' solvers 2/2 in Direct mode and 2/2 via the stand-in gatewa
 Tested with the compose file as the MCP machine (port 7100) behind the stand-in gateway: all ten labs 1/1, no `/_admin/` through the gateway. With `PROMPTME_MCP_ALLOWED_HOSTS` set to a wrong host MCP07 gets HTTP 421; with the right host it solves.
 
 Section 6's questions about FortiAIGate are still open; they are answered by the dry run.
+
+## 11. Change after phase 4 (2026-12-10): the controls on their own port
+
+The lab controls must never be reachable through FortiAIGate, whatever its routing can do. They moved from `/_admin/` on the MCP port to a separate **admin port, 7101**, in the same process (so they share the labs' state). Port 7100 serves MCP only and is FortiAIGate's upstream; 7101 is opened to PromptMe only. Settings' "MCP machine address" became "MCP machine admin address" (`http://<MCP machine>:7101`). Section 6's first question (can FortiAIGate forward only some paths) no longer matters. Tested: with the compose file as the MCP machine, `/_admin/` on 7100 answers 404 even with the key, and through the gateway too; on 7101 it needs the key. All ten labs solve via the stand-in gateway and in Direct mode.

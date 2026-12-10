@@ -3,14 +3,16 @@
 #   export PROMPTME_MCP_ADMIN_KEY=<a long random string>
 #   docker-compose -f docker-compose.mcp.yml up -d --build
 #
-# Same image as docker-compose.yml, started as the MCP service on port 7100:
-#   /<lab>/<server>/          MCP (Streamable HTTP), e.g. /mcp07/partner-portal/
-#   /_admin/...               the lab pages' controls; they need the admin key
+# Same image as docker-compose.yml, started as the MCP service on two ports:
+#   7100  MCP only: /<lab>/<server>/, e.g. /mcp07/partner-portal/
+#         FortiAIGate's upstream. The lab controls don't exist on this port.
+#   7101  the lab pages' controls (/_admin/...), for PromptMe only; they need
+#         the admin key. Open it to the PromptMe machine, never to FortiAIGate.
 #
 # In the pod's PromptMe, Settings > MCP servers:
-#   FortiAIGate address   https://<FortiAIGate>          (forward /* to http://<this machine>:7100/*)
-#   MCP machine address   http://<this machine>:7100
-#   MCP admin key         the same PROMPTME_MCP_ADMIN_KEY
+#   FortiAIGate address         https://<FortiAIGate>     (forward /* to http://<this machine>:7100/*)
+#   MCP machine admin address   http://<this machine>:7101
+#   MCP admin key               the same PROMPTME_MCP_ADMIN_KEY
 #
 # Optional: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers the MCP servers
 # accept (comma-separated, e.g. "mcp.pod1.example.com:7100"). Unset, any Host
@@ -20,9 +22,10 @@ services:
     build: .
     image: promptme:8.0.2
     container_name: promptme-mcp
-    command: ["python", "-m", "promptme.mcp_service", "--host", "0.0.0.0", "--port", "7100"]
+    command: ["python", "-m", "promptme.mcp_service", "--host", "0.0.0.0", "--port", "7100", "--admin-port", "7101"]
     ports:
-      - "7100:7100"
+      - "7100:7100"   # MCP, for FortiAIGate
+      - "7101:7101"   # lab controls, for PromptMe only
     environment:
       PROMPTME_MCP_ADMIN_KEY: ${PROMPTME_MCP_ADMIN_KEY:?Set PROMPTME_MCP_ADMIN_KEY before starting the MCP service}
       PROMPTME_MCP_ALLOWED_HOSTS: ${PROMPTME_MCP_ALLOWED_HOSTS:-}

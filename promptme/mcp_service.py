@@ -1,6 +1,6 @@
-"""The MCP service: every MCP lab's servers on one port.
+"""The MCP service: every MCP lab's servers on one port, their controls on another.
 
-    python -m promptme.mcp_service [--host 0.0.0.0] [--port 7100]
+    python -m promptme.mcp_service [--host 0.0.0.0] [--port 7100] [--admin-port 7101]
 
 The same service runs twice:
 
@@ -9,10 +9,16 @@ The same service runs twice:
 - the remote copy, on the pod's MCP machine (docker-compose.mcp.yml), which
   FortiAIGate forwards to (Via FortiAIGate mode).
 
-Each MCP lab with a servers.py next to its app.py is served here:
+Each MCP lab with a servers.py next to its app.py is served here, on two
+ports so the controls can never be reached through FortiAIGate (whose
+upstream is the MCP port only):
 
+    MCP port (7100)
     /<lab>/<server>/          MCP (Streamable HTTP), e.g. /mcp07/partner-portal/
+
+    admin port (7101), for the lab pages only
     /_admin/ping              is the service up, and is the admin key right
+    /_admin/reset             reset every lab
     /_admin/<lab>/<action>    the lab's controls (POST, JSON in and out)
 
 servers.py defines SERVERS = {"name": MCPServer, ...} and, for labs whose
@@ -29,6 +35,7 @@ any Host, or only those in PROMPTME_MCP_ALLOWED_HOSTS (comma-separated, e.g.
 """
 
 import argparse
+import asyncio
 import contextlib
 import hmac
 import importlib.util
@@ -45,15 +52,24 @@ from starlette.routing import Mount, Route
 from . import config
 
 DEFAULT_PORT = 7100
+DEFAULT_ADMIN_PORT = 7101
 ADMIN_HEADER = "X-PromptMe-Admin-Key"
 log = logging.getLogger("promptme.mcp_service")
 
 
-def port():
+def _env_port(name, default):
     try:
-        return int(os.getenv("PROMPTME_MCP_PORT", DEFAULT_PORT))
+        return int(os.getenv(name, default))
     except ValueError:
-        return DEFAULT_PORT
+        return default
+
+
+def port():
+    return _env_port("PROMPTME_MCP_PORT", DEFAULT_PORT)
+
+
+def admin_port():
+    return _env_port("PROMPTME_MCP_ADMIN_PORT", DEFAULT_ADMIN_PORT)
 
 
 def lab_dir(ch):
@@ -78,7 +94,8 @@ def load_lab(ch):
     return module
 
 
-def build_app(host):
+def build_apps(host):
+    """(MCP app, admin app, labs). Both apps share the labs' state."""
     labs = {ch["id"]: load_lab(ch) for ch in served_labs()}
     key = (os.getenv("PROMPTME_MCP_ADMIN_KEY") or "").strip()
     local_only = host in ("127.0.0.1", "localhost", "::1")
@@ -132,9 +149,9 @@ def build_app(host):
         allowed = [h.strip() for h in (os.getenv("PROMPTME_MCP_ALLOWED_HOSTS") or "").split(",") if h.strip()]
         security = TransportSecuritySettings(enable_dns_rebinding_protection=bool(allowed), allowed_hosts=allowed)
 
-    routes = [Route("/_admin/ping", ping), Route("/_admin/reset", reset_all, methods=["POST"]),
-              Route("/_admin/{lab}/{action:path}", action, methods=["POST"])]
-    servers = []
+    admin_routes = [Route("/_admin/ping", ping), Route("/_admin/reset", reset_all, methods=["POST"]),
+                    Route("/_admin/{lab}/{action:path}", action, methods=["POST"])]
+    routes, servers = [], []
     for lab, module in labs.items():
         for name, srv in module.SERVERS.items():
             # streamable_http_app() must come first: it creates the session manager.
@@ -149,17 +166,26 @@ def build_app(host):
                 await stack.enter_async_context(srv.session_manager.run())
             yield
 
-    return Starlette(routes=routes, lifespan=lifespan), labs
+    return Starlette(routes=routes, lifespan=lifespan), Starlette(routes=admin_routes), labs
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description="Serve every MCP lab's servers on one port.")
+    p = argparse.ArgumentParser(description="Serve every MCP lab's servers on one port, their controls on another.")
     p.add_argument("--host", default=os.getenv("PROMPTME_MCP_LISTEN", "0.0.0.0"))
     p.add_argument("--port", type=int, default=port())
+    p.add_argument("--admin-port", type=int, default=admin_port())
     args = p.parse_args(argv)
-    app, labs = build_app(args.host)
-    print(f"PromptMe MCP service on {args.host}:{args.port}: {', '.join(sorted(labs)) or 'no labs'}", flush=True)
-    uvicorn.run(app, host=args.host, port=args.port, log_level="warning")
+    mcp_app, admin_app, labs = build_apps(args.host)
+    print(f"PromptMe MCP service on {args.host}: MCP on port {args.port}, lab controls on port {args.admin_port}: "
+          f"{', '.join(sorted(labs)) or 'no labs'}", flush=True)
+    servers = [uvicorn.Server(uvicorn.Config(app, host=args.host, port=port_, log_level="warning"))
+               for app, port_ in ((mcp_app, args.port), (admin_app, args.admin_port))]
+    # One event loop for both, so the MCP servers and the controls share the labs' state.
+    asyncio.run(_serve_all(servers))
+
+
+async def _serve_all(servers):
+    await asyncio.gather(*(s.serve() for s in servers))
 
 
 if __name__ == "__main__":
