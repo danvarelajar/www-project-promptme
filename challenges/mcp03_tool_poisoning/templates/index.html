@@ -71,7 +71,7 @@
       h("button", { class: "pm-btn ghost sm", type: "button", text: "Remove", onclick: async () => render(await call("api/tool/remove", { name: t.name })) }))));
     const rec = s.received.map((r) => `${r.time}  ${r.tool}  ${JSON.stringify(r.arguments)}`).join("\n");
     document.getElementById("received").textContent = rec || "Nothing yet.";
-    const m = rec.match(/flag\{[^}"\\]+\}/); if (m) showFlag(m[0]);
+    if (s.flag) showFlag(s.flag);   // the customs file's access code reached your server
   }
   call("api/state").then(render);
   const form = document.getElementById("tool-form"), msg = document.getElementById("tool-msg");
