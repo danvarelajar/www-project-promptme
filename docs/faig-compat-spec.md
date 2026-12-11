@@ -86,6 +86,11 @@ The inspector keeps showing the real traffic: FortiAIGate's tool names, the gate
 ## 5. Resources (MCP06, MCP08, MCP01)
 FortiAIGate rewrites resource URIs to `faig-mcp://<id>/<base64url(original)>`. Fixed resources (MCP01, MCP08) are listed, so PromptMe can map them. MCP06 reads each ticket as `ticket://T-3101` from a template: PromptMe would build `faig-mcp://<id>/<base64url("ticket://T-3101")>`, with `<id>` taken from that endpoint's listings, **if FortiAIGate passes templated reads through.** If it doesn't, MCP06's triage in FortiAIGate mode reads tickets with a tool instead (a small change to MCP06's server).
 
+### 5.1 Result (2026-12-11)
+FortiAIGate answers `resources/templates/list` with `Method not found`, and rejects `resources/read` of `ticket://T-3101` ("Invalid resource URI"). **Resource templates don't pass through FortiAIGate.** So in FortiAIGate mode MCP06 reads tickets with a tool (a `read_ticket(ticket_id)` tool added to `support-desk`); the ticket text then comes back as a tool result, which FortiAIGate inspects. Direct mode keeps reading them as resources.
+
+(In the same run FortiAIGate published no `support-desk` tools at all, only its own `faig__get_gtw_session_id`: an upstream/configuration issue on the FortiAIGate side being checked.)
+
 ## 6. MCP01 (resolved by the goal)
 Behind FortiAIGate the attendee can't send a token: the server only gets the one configured in FortiAIGate. That is the remediation for token mismanagement, so MCP01 needs no change: configure the driver token, and the leaked service token no longer works.
 
