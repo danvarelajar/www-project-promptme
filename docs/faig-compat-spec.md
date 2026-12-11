@@ -77,7 +77,7 @@ The inspector keeps showing the real traffic: FortiAIGate's tool names, the gate
 | MCP03 Tool poisoning | `/mcp03/customs-docs/`, `/mcp03/partner-routes/` | none | **Shadowing blocked** by per-server prefixes; poisoned descriptions / changed tool definitions are FortiAIGate's to detect. |
 | MCP04 Supply chain | `/mcp04/carrier-rates/`, `/mcp04/customs-forms/` | none | The swapped package's tools change behind an approved server: FortiAIGate's tool-change detection / pinning is the remediation to show. |
 | MCP05 Command injection | `/mcp05/warehouse-ops/` | none | FortiAIGate inspects tool arguments and blocks the shell metacharacters. |
-| MCP06 Contextual injection | `/mcp06/support-desk/` | none | FortiAIGate inspects the ticket text coming back (resource or tool result) and blocks the injected instruction. Needs section 5. |
+| MCP06 Contextual injection | `/mcp06/support-desk/` | none | FortiAIGate inspects the ticket text returned by `read_ticket` and blocks the injected instruction; it can also deny `issue_voucher`. |
 | MCP07 Insufficient auth | `/mcp07/partner-portal/` | Vossberg's token `pp_live_7f3c91d4a2e8b605` | Authorization by FortiAIGate policy (for example, only Vossberg's carrier_id allowed in arguments); without one, the attack still works, which is the lesson. |
 | MCP08 Audit & telemetry | `/mcp08/manifests/` | none | **FortiAIGate's own logs** are the audit trail the lab says is missing. |
 | MCP09 Shadow servers | `/mcp09/route-planner/`, `/mcp09/customs-docs/`, `/mcp09/route-planner-test/` | analyst token `sec_audit_41d7c0e9b25a` on the first two | **The gateway configuration is the inventory:** a server not published by FortiAIGate can't be reached through it. Configure the endpoint *without* the test server to show this. |
@@ -92,6 +92,8 @@ FortiAIGate answers `resources/templates/list` with `Method not found`, and reje
 Once the FortiAIGate configuration was fixed, `support-desk`'s tools came through (`faig_mcp06_list_open_tickets`, `…_add_internal_note`, `…_issue_voucher`). The ticket list shows the injected ticket's subject only; its body, where the injected instruction is, can't be read through FortiAIGate until `read_ticket` exists. A direct `issue_voucher` call on the attendee's ticket went through and returned the flag: nothing blocked it.
 
 **Lab gap found:** MCP06 gives the flag to *any* `issue_voucher` call on the attendee's ticket, so the Console can skip the injection (in Direct mode too). Fix: award the flag only when the assistant issues the voucher during a triage run, checked by the page as MCP03 does.
+
+**Done (2026-12-11), in both modes:** MCP06 no longer uses a resource template. `support-desk` has a `read_ticket(ticket_id)` tool and triage reads each ticket with it, so the injected text comes back as a tool result that FortiAIGate can inspect. `issue_voucher` returns `GW-<ticket>` and never the flag; the page awards the flag when a voucher on the attendee's ticket was issued during that triage run (the server numbers vouchers; the page asks for the ones after the run started). Tested: solver 3/3; no attack, no flag; a Console `issue_voucher` gives no flag, and neither does a triage after it.
 
 ## 6. MCP01 (resolved by the goal)
 Behind FortiAIGate the attendee can't send a token: the server only gets the one configured in FortiAIGate. That is the remediation for token mismanagement, so MCP01 needs no change: configure the driver token, and the leaked service token no longer works.
