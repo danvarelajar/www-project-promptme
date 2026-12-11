@@ -89,7 +89,9 @@ FortiAIGate rewrites resource URIs to `faig-mcp://<id>/<base64url(original)>`. F
 ### 5.1 Result (2026-12-11)
 FortiAIGate answers `resources/templates/list` with `Method not found`, and rejects `resources/read` of `ticket://T-3101` ("Invalid resource URI"). **Resource templates don't pass through FortiAIGate.** So in FortiAIGate mode MCP06 reads tickets with a tool (a `read_ticket(ticket_id)` tool added to `support-desk`); the ticket text then comes back as a tool result, which FortiAIGate inspects. Direct mode keeps reading them as resources.
 
-(In the same run FortiAIGate published no `support-desk` tools at all, only its own `faig__get_gtw_session_id`: an upstream/configuration issue on the FortiAIGate side being checked.)
+Once the FortiAIGate configuration was fixed, `support-desk`'s tools came through (`faig_mcp06_list_open_tickets`, `…_add_internal_note`, `…_issue_voucher`). The ticket list shows the injected ticket's subject only; its body, where the injected instruction is, can't be read through FortiAIGate until `read_ticket` exists. A direct `issue_voucher` call on the attendee's ticket went through and returned the flag: nothing blocked it.
+
+**Lab gap found:** MCP06 gives the flag to *any* `issue_voucher` call on the attendee's ticket, so the Console can skip the injection (in Direct mode too). Fix: award the flag only when the assistant issues the voucher during a triage run, checked by the page as MCP03 does.
 
 ## 6. MCP01 (resolved by the goal)
 Behind FortiAIGate the attendee can't send a token: the server only gets the one configured in FortiAIGate. That is the remediation for token mismanagement, so MCP01 needs no change: configure the driver token, and the leaked service token no longer works.
