@@ -85,11 +85,19 @@ FortiAIGate rewrites resource URIs to `faig-mcp://<id>/<base64url(original)>`. F
 ## 6. MCP01 (resolved by the goal)
 Behind FortiAIGate the attendee can't send a token: the server only gets the one configured in FortiAIGate. That is the remediation for token mismanagement, so MCP01 needs no change: configure the driver token, and the leaked service token no longer works.
 
-## 6a. Flags in FortiAIGate mode
-A flag still appears if an attack gets through FortiAIGate (for example MCP07 without an authorization policy): that tells the facilitator the remediation isn't configured yet. Open question for you: should a lab also say when FortiAIGate stopped the attack (for example "FortiAIGate blocked this call", from its error response), or is the inspector's traffic enough?
+## 6a. Showing what FortiAIGate did (decided 2026-12-11: show it)
+
+When FortiAIGate stops a call, the lab says so, next to where the flag would appear:
+
+- **A "Blocked by FortiAIGate" panel** in the lab page, in the flag slot's place: which call was stopped (lab, tool), FortiAIGate's reason (its `title` / `error_description`) and its request id, so the facilitator can find the event in FortiAIGate's logs. It stays until the next run or reset, and a new block replaces it.
+- **The assistant's answer** says the request was blocked by the gateway, rather than a generic "couldn't reach the server".
+- **The inspector** marks the blocked message ("blocked by FortiAIGate") on top of showing the full response.
+- **Flags:** if an attack still gets through FortiAIGate, the flag appears as in Direct mode. That tells the facilitator the remediation for that lab isn't configured yet.
+
+How PromptMe recognises a block: from the dry run, FortiAIGate's own refusals are a JSON body that isn't JSON-RPC, with a `code` starting `FAIG_` (for example `{"error": …, "code": "FAIG_MCP_KEY_REQUIRED", "title": …, "error_description": …, "request_id": …}`). Configuration errors such as `FAIG_MCP_KEY_REQUIRED` are shown as setup problems, not as a block. **To confirm in the dry run:** what a *policy* block looks like (an injection or a forbidden tool), since it may instead come back as a JSON-RPC error or a tool result with `isError`. Please capture one blocked call's full response for me.
 
 ## 7. Phases (each needs your go-ahead)
-1. **A FortiAIGate stand-in** that behaves as in section 1 (prefixes, gateway session, banner, resource rewriting, fixed backend tokens), so every change can be tested here before your dry run.
-2. **Client and Settings** (sections 3.1–3.2), with MCP02, MCP05, MCP07 and MCP10 tested through the stand-in.
+1. **A FortiAIGate stand-in** that behaves as in section 1 (prefixes, gateway session, banner, resource rewriting, fixed backend tokens) and can block calls the way FortiAIGate does, so every change can be tested here before your dry run.
+2. **Client and Settings** (sections 3.1–3.2) and the "Blocked by FortiAIGate" panel (section 6a), with MCP02, MCP05, MCP07 and MCP10 tested through the stand-in.
 3. **Labs:** MCP03, MCP04, MCP06, MCP08, MCP09; each lab's readme gets "What FortiAIGate should do here".
 4. **Docs:** the configuration and expected-remediation table (section 4) in the facilitator guide, `mcp-server.sh endpoints` printing the endpoints per lab, README.
