@@ -24,14 +24,16 @@ upstream is the MCP port only):
 servers.py defines SERVERS = {"name": MCPServer, ...} and, for labs whose
 page changes or reads the servers' state, ADMIN = {"action": fn(data) ->
 dict}. The controls are for the lab pages only, never for MCP clients: they
-need the admin key (X-PromptMe-Admin-Key, PROMPTME_MCP_ADMIN_KEY). Without a
-key they work only when the service listens on 127.0.0.1.
+need the admin key in X-PromptMe-Admin-Key. The key is predefined here, so
+PromptMe and the MCP machine match without anyone setting it; set
+PROMPTME_MCP_ADMIN_KEY on both sides to use another. The local copy listens
+on 127.0.0.1 only and needs no key.
 
 The MCP SDK refuses requests whose Host header isn't localhost (protection
 against DNS rebinding, a browser attack). Through FortiAIGate the Host is the
 MCP machine's name, so when the service listens on the network it accepts
 any Host, or only those in PROMPTME_MCP_ALLOWED_HOSTS (comma-separated, e.g.
-"mcp.pod1.example.com:7100").
+"mcp.example.com:7100").
 """
 
 import argparse
@@ -53,6 +55,7 @@ from . import config
 
 DEFAULT_PORT = 7100
 DEFAULT_ADMIN_PORT = 7101
+_PREDEFINED_ADMIN_KEY = "pmadm_e711face6b3a9eeb581a7c30625a9f65"
 ADMIN_HEADER = "X-PromptMe-Admin-Key"
 log = logging.getLogger("promptme.mcp_service")
 
@@ -70,6 +73,11 @@ def port():
 
 def admin_port():
     return _env_port("PROMPTME_MCP_ADMIN_PORT", DEFAULT_ADMIN_PORT)
+
+
+def admin_key():
+    """The key for the lab controls: PROMPTME_MCP_ADMIN_KEY, else the predefined one."""
+    return (os.getenv("PROMPTME_MCP_ADMIN_KEY") or "").strip() or _PREDEFINED_ADMIN_KEY
 
 
 def lab_dir(ch):
@@ -97,18 +105,14 @@ def load_lab(ch):
 def build_apps(host):
     """(MCP app, admin app, labs). Both apps share the labs' state."""
     labs = {ch["id"]: load_lab(ch) for ch in served_labs()}
-    key = (os.getenv("PROMPTME_MCP_ADMIN_KEY") or "").strip()
     local_only = host in ("127.0.0.1", "localhost", "::1")
+    key = None if local_only else admin_key()
 
     def admin_allowed(request):
-        if key:
-            return hmac.compare_digest(request.headers.get(ADMIN_HEADER, ""), key)
-        return local_only
+        return key is None or hmac.compare_digest(request.headers.get(ADMIN_HEADER, ""), key)
 
     def refused():
-        why = ("Wrong or missing admin key." if key
-               else "Set PROMPTME_MCP_ADMIN_KEY on this MCP service to use the lab controls.")
-        return JSONResponse({"ok": False, "error": why}, status_code=403)
+        return JSONResponse({"ok": False, "error": "Wrong or missing admin key."}, status_code=403)
 
     async def ping(request):
         if not admin_allowed(request):

@@ -15,9 +15,9 @@ MCP labs reach their servers in one of two modes (mcp_mode):
   http://127.0.0.1:7100/<lab>/<server>/;
 - "gateway": FortiAIGate, <mcp_gateway>/<lab>/<server>/, which forwards to
   the remote copy on the pod's MCP machine (mcp_remote). The labs' own
-  controls go straight to mcp_remote with mcp_admin_key.
+  controls go straight to mcp_remote (the admin port).
 Env: PROMPTME_MCP_MODE, PROMPTME_MCP_GATEWAY, PROMPTME_MCP_GATEWAY_API_KEY,
-PROMPTME_MCP_REMOTE, PROMPTME_MCP_ADMIN_KEY.
+PROMPTME_MCP_REMOTE.
 """
 
 import json
@@ -109,7 +109,6 @@ def settings():
     mcp_key = (saved.get("mcp_gateway_api_key") or "").strip() if "mcp_gateway_api_key" in saved else (os.getenv("PROMPTME_MCP_GATEWAY_API_KEY") or "").strip()
     mcp_mode = (saved.get("mcp_mode") or os.getenv("PROMPTME_MCP_MODE") or "direct").strip().lower()
     mcp_remote = (saved.get("mcp_remote") or "").strip() if "mcp_remote" in saved else (os.getenv("PROMPTME_MCP_REMOTE") or "").strip()
-    mcp_admin = (saved.get("mcp_admin_key") or "").strip() if "mcp_admin_key" in saved else (os.getenv("PROMPTME_MCP_ADMIN_KEY") or "").strip()
     tracks = (saved.get("tracks") or os.getenv("PROMPTME_TRACKS") or "both").strip().lower()
     debug_env = os.getenv("PROMPTME_DEBUG")
     debug = bool(saved["debug_mode"]) if "debug_mode" in saved else bool(debug_env)
@@ -124,7 +123,6 @@ def settings():
         "mcp_gateway_api_key": mcp_key,
         "mcp_mode": mcp_mode if mcp_mode in MCP_MODES else "direct",
         "mcp_remote": normalize_url(mcp_remote),
-        "mcp_admin_key": mcp_admin,
         "tracks": tracks if tracks in TRACKS else "both",
         "debug_mode": debug,
         "models": models,
@@ -143,7 +141,7 @@ def normalize_url(url):
 
 def save_settings(ollama_host=None, api_key=None, debug_mode=None, models=None,
                   embed_host=None, embed_api_key=None, mcp_gateway=None, mcp_gateway_api_key=None,
-                  mcp_mode=None, mcp_remote=None, mcp_admin_key=None, tracks=None):
+                  mcp_mode=None, mcp_remote=None, tracks=None):
     """Update the saved settings file. Arguments left as None keep their value.
     An empty embed_host means embeddings use the model endpoint."""
     data = _read_settings_file()
@@ -163,8 +161,7 @@ def save_settings(ollama_host=None, api_key=None, debug_mode=None, models=None,
         data["mcp_mode"] = mcp_mode
     if mcp_remote is not None:
         data["mcp_remote"] = normalize_url(mcp_remote)
-    if mcp_admin_key is not None:
-        data["mcp_admin_key"] = str(mcp_admin_key).strip()
+    data.pop("mcp_admin_key", None)   # predefined now (promptme.mcp_service.admin_key)
     data.pop("mcp_overrides", None)
     if tracks is not None and tracks in TRACKS:
         data["tracks"] = tracks

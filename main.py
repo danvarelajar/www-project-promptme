@@ -40,7 +40,6 @@ def _public_settings():
         "mcp_gateway_api_key_set": bool(s["mcp_gateway_api_key"]),
         "mcp_mode": s["mcp_mode"],
         "mcp_remote": s["mcp_remote"],
-        "mcp_admin_key_set": bool(s["mcp_admin_key"]),
         "tracks": s["tracks"],
         "debug_mode": s["debug_mode"],
         "models": s["models"],
@@ -186,11 +185,6 @@ def api_settings():
             mcp_key = ""
         elif not mcp_key:
             mcp_key = None  # blank field keeps the saved key
-        admin_key = data.get("mcp_admin_key")
-        if data.get("clear_mcp_admin_key"):
-            admin_key = ""
-        elif not admin_key:
-            admin_key = None  # blank field keeps the saved key
         before = config.settings()["mcp_mode"]
         config.save_settings(
             ollama_host=data.get("ollama_host"),
@@ -201,7 +195,6 @@ def api_settings():
             mcp_gateway_api_key=mcp_key,
             mcp_mode=data.get("mcp_mode"),
             mcp_remote=data.get("mcp_remote"),
-            mcp_admin_key=admin_key,
             tracks=data.get("tracks"),
             debug_mode=data.get("debug_mode"),
             models=models,

@@ -190,3 +190,7 @@ Section 6's questions about FortiAIGate are still open; they are answered by the
 ## 11. Change after phase 4 (2026-12-10): the controls on their own port
 
 The lab controls must never be reachable through FortiAIGate, whatever its routing can do. They moved from `/_admin/` on the MCP port to a separate **admin port, 7101**, in the same process (so they share the labs' state). Port 7100 serves MCP only and is FortiAIGate's upstream; 7101 is opened to PromptMe only. Settings' "MCP machine address" became "MCP machine admin address" (`http://<MCP machine>:7101`). Section 6's first question (can FortiAIGate forward only some paths) no longer matters. Tested: with the compose file as the MCP machine, `/_admin/` on 7100 answers 404 even with the key, and through the gateway too; on 7101 it needs the key. All ten labs solve via the stand-in gateway and in Direct mode.
+
+## 12. Change (2026-12-11): a predefined admin key
+
+The controls' admin key is predefined in `promptme/mcp_service.py`, so PromptMe and the MCP machine match without setup, and it isn't shown anywhere: the Settings field is gone, and `mcp-server.sh` no longer creates or prints a key. `PROMPTME_MCP_ADMIN_KEY` still replaces it, set to the same value on both sides. Examples no longer mention pods (`http://mcp.example.com:7101`, `https://fortiaigate.example.com`).

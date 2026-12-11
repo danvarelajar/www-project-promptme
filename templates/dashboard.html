@@ -89,7 +89,7 @@
       </div>
       <div class="pm-field">
         <label for="s-mgw">FortiAIGate address</label>
-        <input class="pm-input mono" id="s-mgw" placeholder="https://gw.pod1.example.com">
+        <input class="pm-input mono" id="s-mgw" placeholder="https://fortiaigate.example.com">
         <span class="muted" style="font-size:13px">Labs call <code>&lt;FortiAIGate&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. In FortiAIGate, forward <code>/*</code> to the MCP machine's port 7100.</span>
       </div>
       <div class="pm-field">
@@ -100,13 +100,8 @@
       </div>
       <div class="pm-field">
         <label for="s-mremote">MCP machine admin address</label>
-        <input class="pm-input mono" id="s-mremote" placeholder="http://mcp.pod1.example.com:7101">
+        <input class="pm-input mono" id="s-mremote" placeholder="http://mcp.example.com:7101">
         <span class="muted" style="font-size:13px">The pod's MCP machine, admin port 7101. The labs' own controls (reset, opening a ticket, publishing a package…) go here directly. Never give FortiAIGate a route to this port.</span>
-      </div>
-      <div class="pm-field">
-        <label for="s-madmin">MCP admin key</label>
-        <input class="pm-input mono" id="s-madmin" type="password" placeholder="PROMPTME_MCP_ADMIN_KEY on the MCP machine">
-        <label class="pm-check" id="s-madmin-clear-wrap" hidden><input type="checkbox" id="s-madmin-clear"> Remove the saved key</label>
       </div>
     </fieldset>
     <label class="pm-check"><input type="checkbox" id="s-debug"> Debug logging (logs/&lt;challenge&gt;.log)</label>
@@ -344,10 +339,6 @@
     document.getElementById("s-mclear").checked = false;
     document.querySelectorAll('input[name="s-mmode"]').forEach(r => (r.checked = r.value === s.mcp_mode));
     document.getElementById("s-mremote").value = s.mcp_remote || "";
-    document.getElementById("s-madmin").value = "";
-    document.getElementById("s-madmin").placeholder = s.mcp_admin_key_set ? "Saved. Type to replace it." : "PROMPTME_MCP_ADMIN_KEY on the MCP machine";
-    document.getElementById("s-madmin-clear-wrap").hidden = !s.mcp_admin_key_set;
-    document.getElementById("s-madmin-clear").checked = false;
     const hl = state.health;
     const modelChips = (list, ok) => list.length ? list.map(m => h("code", { text: m }))
       : [h("span", { class: "muted", text: ok ? "No models yet." : "Endpoint not reachable." })];
@@ -390,8 +381,6 @@
       clear_mcp_gateway_api_key: document.getElementById("s-mclear").checked,
       mcp_mode: (document.querySelector('input[name="s-mmode"]:checked') || {}).value,
       mcp_remote: document.getElementById("s-mremote").value,
-      mcp_admin_key: document.getElementById("s-madmin").value,
-      clear_mcp_admin_key: document.getElementById("s-madmin-clear").checked,
       models: { chat: document.getElementById("s-chat").value, embed: document.getElementById("s-embed").value },
     };
     const r = await api("/api/settings", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });

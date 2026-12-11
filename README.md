@@ -88,13 +88,12 @@ The dashboard is on `http://localhost:5100` (5100 rather than 5000, which macOS 
 For the MCP workshop with FortiAIGate, the pod's MCP machine runs the same image as the MCP service. From the repository on that machine:
 
 ```
-./mcp-server.sh start      # build and run; the first start creates an admin key in .env
-./mcp-server.sh key        # the admin key, for PromptMe's Settings
+./mcp-server.sh start      # build, run and check
 ```
 
-`./mcp-server.sh status | stop | restart | logs` do what they say. The script wraps `docker-compose.mcp.yml`, which you can also run yourself with `PROMPTME_MCP_ADMIN_KEY` set.
+`./mcp-server.sh status | stop | restart | logs` do what they say. The script wraps `docker-compose.mcp.yml`, which you can also run yourself.
 
-It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only). Then set the FortiAIGate address, the MCP machine's admin address (port 7101) and the same admin key in PromptMe's Settings, and switch to **Via FortiAIGate**.
+It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only, protected by an admin key that PromptMe and the MCP service share without any setup). Then set the FortiAIGate address and the MCP machine's admin address (port 7101) in PromptMe's Settings, and switch to **Via FortiAIGate**.
 
 ### Running the workshop
 

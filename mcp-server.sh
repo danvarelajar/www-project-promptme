@@ -7,18 +7,18 @@
 #   ./mcp-server.sh restart   stop, then start (rebuilds)
 #   ./mcp-server.sh status    is it running, and do both ports answer
 #   ./mcp-server.sh logs      follow the container's log
-#   ./mcp-server.sh key       print the admin key, for PromptMe's Settings
 #
 # Ports: 7100 MCP (FortiAIGate's upstream), 7101 the labs' controls (PromptMe
-# only; never route FortiAIGate to it). The first start creates a random admin
-# key in .env (git-ignored, readable only by you); later starts reuse it.
-# Set PROMPTME_MCP_ALLOWED_HOSTS in .env to pin the Host headers MCP accepts.
+# only; never route FortiAIGate to it). The controls' admin key is predefined
+# in PromptMe and the MCP service, so nothing needs setting. Optional, in the
+# environment or .env: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers MCP
+# accepts; PROMPTME_MCP_ADMIN_KEY replaces the predefined key (set the same
+# value for PromptMe).
 set -euo pipefail
 cd "$(dirname "$0")"
 
 PROJECT="promptme-mcp"
 COMPOSE_FILE="docker-compose.mcp.yml"
-ENV_FILE=".env"
 MCP_PORT=7100
 ADMIN_PORT=7101
 
@@ -30,23 +30,6 @@ else
   echo "Docker Compose not found. Install Docker (with Compose) first." >&2
   exit 1
 fi
-
-admin_key() {
-  [[ -f "$ENV_FILE" ]] && sed -n 's/^PROMPTME_MCP_ADMIN_KEY=//p' "$ENV_FILE" | tail -1 || true
-}
-
-ensure_key() {
-  if [[ -n "${PROMPTME_MCP_ADMIN_KEY:-}" || -n "$(admin_key)" ]]; then
-    return
-  fi
-  local key
-  key="$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))' 2>/dev/null || openssl rand -base64 32 | tr -d '/+=\n')"
-  (umask 077; {
-    [[ -f "$ENV_FILE" ]] || echo "# Local settings for docker-compose. Not committed (.gitignore)."
-    echo "PROMPTME_MCP_ADMIN_KEY=$key"
-  } >> "$ENV_FILE")
-  echo "Created a new admin key in $ENV_FILE. Show it with: ./mcp-server.sh key"
-}
 
 this_host() {
   # A name or address PromptMe and FortiAIGate can use for this machine.
@@ -69,15 +52,26 @@ status() {
   state="${state:-not created}"
   echo "Container $PROJECT: $state"
   [[ "$state" == "running" ]] || return 1
-  local key mcp admin
-  key="${PROMPTME_MCP_ADMIN_KEY:-$(admin_key)}"
+  local mcp admin
   mcp="$(answers "http://127.0.0.1:$MCP_PORT/mcp07/partner-portal/")"
-  admin="$(answers "http://127.0.0.1:$ADMIN_PORT/_admin/ping" "X-PromptMe-Admin-Key: $key")"
+  # The controls, asked from inside the container with its own admin key.
+  admin="$(docker exec "$PROJECT" python -c '
+import urllib.request
+from promptme import mcp_service
+req = urllib.request.Request("http://127.0.0.1:%d/_admin/ping" % mcp_service.admin_port(),
+                             headers={"X-PromptMe-Admin-Key": mcp_service.admin_key()})
+try:
+    print(urllib.request.urlopen(req, timeout=3).status)
+except Exception as e:
+    print(getattr(e, "code", "000"))' 2>/dev/null || echo 000)"
+  # From outside, the controls must refuse a request without the key.
+  local open_
+  open_="$(answers "http://127.0.0.1:$ADMIN_PORT/_admin/ping")"
   # A GET on an MCP endpoint without a session answers 4xx: the server is there.
   if [[ "$mcp" =~ ^4 ]]; then echo "  MCP (port $MCP_PORT): answering"; else echo "  MCP (port $MCP_PORT): not answering ($mcp)"; fi
-  if [[ "$admin" == "200" ]]; then echo "  Lab controls (port $ADMIN_PORT): answering, admin key accepted"
-  else echo "  Lab controls (port $ADMIN_PORT): not ready ($admin)"; fi
-  [[ "$mcp" =~ ^4 && "$admin" == "200" ]]
+  if [[ "$admin" == "200" && "$open_" == "403" ]]; then echo "  Lab controls (port $ADMIN_PORT): answering, admin key required"
+  else echo "  Lab controls (port $ADMIN_PORT): not ready ($admin, without key $open_)"; fi
+  [[ "$mcp" =~ ^4 && "$admin" == "200" && "$open_" == "403" ]]
 }
 
 wait_ready() {
@@ -98,13 +92,11 @@ In PromptMe, Settings > MCP servers:
   FortiAIGate address                https://<FortiAIGate>   (route /* to http://$host:$MCP_PORT/*)
   MCP machine admin address          http://$host:$ADMIN_PORT
                                      (http://host.docker.internal:$ADMIN_PORT if PromptMe runs in Docker on this machine)
-  MCP admin key                      ./mcp-server.sh key
 EOF
 }
 
 case "${1:-start}" in
   start)
-    ensure_key
     compose up -d --build
     if wait_ready; then
       status
@@ -116,9 +108,7 @@ case "${1:-start}" in
     fi
     ;;
   stop)
-    # The compose file insists on a key even to stop; any value will do here.
-    key="${PROMPTME_MCP_ADMIN_KEY:-$(admin_key)}"
-    PROMPTME_MCP_ADMIN_KEY="${key:-unused}" compose down
+    compose down
     ;;
   restart)
     "$0" stop
@@ -130,13 +120,8 @@ case "${1:-start}" in
   logs)
     compose logs -f
     ;;
-  key)
-    key="${PROMPTME_MCP_ADMIN_KEY:-$(admin_key)}"
-    if [[ -z "$key" ]]; then echo "No admin key yet. Run: ./mcp-server.sh start" >&2; exit 1; fi
-    echo "$key"
-    ;;
   *)
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

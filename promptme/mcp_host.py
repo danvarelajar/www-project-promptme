@@ -78,7 +78,8 @@ def _admin_base():
     if s["mcp_mode"] == "gateway":
         if not s["mcp_remote"]:
             raise MCPError("The MCP machine's admin address isn't set. Set it in the dashboard Settings.")
-        return s["mcp_remote"], ({ADMIN_HEADER: s["mcp_admin_key"]} if s["mcp_admin_key"] else {})
+        from . import mcp_service
+        return s["mcp_remote"], {ADMIN_HEADER: mcp_service.admin_key()}
     return local_admin(), {}
 
 
@@ -125,7 +126,8 @@ def service_status(timeout=5):
     try:
         r = requests.get(base + "/_admin/ping", headers=headers, timeout=timeout, verify=False)
         if r.status_code == 403:
-            problems.append(f"The MCP service at {base} refused the admin key: {r.json().get('error', '')}")
+            problems.append(f"The MCP service at {base} refused PromptMe's admin key. If PROMPTME_MCP_ADMIN_KEY "
+                            "is set on one side, set the same value on the other.")
         elif r.status_code != 200:
             problems.append(f"The MCP service at {base} answered HTTP {r.status_code}.")
     except (requests.RequestException, ValueError) as e:
