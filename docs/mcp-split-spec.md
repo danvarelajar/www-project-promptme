@@ -194,3 +194,7 @@ The lab controls must never be reachable through FortiAIGate, whatever its routi
 ## 12. Change (2026-12-11): a predefined admin key
 
 The controls' admin key is predefined in `promptme/mcp_service.py`, so PromptMe and the MCP machine match without setup, and it isn't shown anywhere: the Settings field is gone, and `mcp-server.sh` no longer creates or prints a key. `PROMPTME_MCP_ADMIN_KEY` still replaces it, set to the same value on both sides. Examples no longer mention pods (`http://mcp.example.com:7101`, `https://fortiaigate.example.com`).
+
+## 13. Change (2026-12-11): HTTPS on the MCP machine
+
+The MCP machine serves both ports over HTTPS (`--tls`, `PROMPTME_MCP_TLS=1`, on by default in `docker-compose.mcp.yml`). On first start the service creates a self-signed certificate (ECDSA P-256, 10 years, for localhost, host.docker.internal, 127.0.0.1 and `PROMPTME_MCP_TLS_NAMES`) and keeps it in the `promptme-mcp-tls` volume, so it survives restarts. PromptMe doesn't verify it; FortiAIGate must be set not to. The local copy in PromptMe stays HTTP on 127.0.0.1. This answers section 6's third question. Tested: certificate unchanged across a restart; all ten labs 1/1 through a stand-in gateway that talks HTTPS to the MCP machine without verifying.

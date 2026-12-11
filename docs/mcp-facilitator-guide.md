@@ -46,7 +46,9 @@ It needs no model and no data volume. It listens on two ports:
 
 The controls don't exist on 7100, so nothing that goes through FortiAIGate can reach them.
 
-**FortiAIGate:** one route, `/*` → `http://<MCP machine>:7100/*`. Every lab and server is under it, MCP09's unlisted server included.
+Both ports speak **HTTPS** with a self-signed certificate. The service creates it on first start and keeps it in the `promptme-mcp-tls` Docker volume, so it stays the same across restarts. It's untrusted by design: PromptMe doesn't verify it, and FortiAIGate must be told not to. To add a host name or address to the certificate, set `PROMPTME_MCP_TLS_NAMES` (comma-separated) and delete the volume so a new one is made. `PROMPTME_MCP_TLS=0` serves plain HTTP instead.
+
+**FortiAIGate:** one route, `/*` → `https://<MCP machine>:7100/*`, with certificate verification off for this upstream. Every lab and server is under it, MCP09's unlisted server included.
 
 **PromptMe Settings:**
 
@@ -55,7 +57,7 @@ The controls don't exist on 7100, so nothing that goes through FortiAIGate can r
 | How MCP labs reach their servers | **Via FortiAIGate** |
 | FortiAIGate address | FortiAIGate's address, e.g. `https://fortiaigate.example.com`. Labs call `<FortiAIGate>/<lab>/<server>/`. |
 | FortiAIGate API key | If FortiAIGate needs one. It's sent as `Authorization: Bearer <key>`, or as `X-Gateway-Authorization: Bearer <key>` when the request already carries its own `Authorization` (several labs use their own tokens). |
-| MCP machine admin address | `http://<MCP machine>:7101`, e.g. `http://mcp.example.com:7101`. The labs' own controls go here directly, never through FortiAIGate. |
+| MCP machine admin address | `https://<MCP machine>:7101`, e.g. `https://mcp.example.com:7101`. The labs' own controls go here directly, never through FortiAIGate. |
 
 The health pill checks, in FortiAIGate mode, that FortiAIGate answers, that the MCP machine answers and accepts PromptMe's admin key ("FortiAIGate path not ready" otherwise); in Direct mode, that the local MCP service runs ("MCP service down"). The Servers tab in each lab's inspector shows the address actually used.
 

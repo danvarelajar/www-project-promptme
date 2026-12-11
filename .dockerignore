@@ -9,3 +9,4 @@ logs
 run
 *.db
 config/ollama_config.json
+tls/

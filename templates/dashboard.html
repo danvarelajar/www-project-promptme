@@ -90,7 +90,7 @@
       <div class="pm-field">
         <label for="s-mgw">FortiAIGate address</label>
         <input class="pm-input mono" id="s-mgw" placeholder="https://fortiaigate.example.com">
-        <span class="muted" style="font-size:13px">Labs call <code>&lt;FortiAIGate&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. In FortiAIGate, forward <code>/*</code> to the MCP machine's port 7100.</span>
+        <span class="muted" style="font-size:13px">Labs call <code>&lt;FortiAIGate&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. In FortiAIGate, forward <code>/*</code> to the MCP machine's port 7100 (HTTPS, self-signed certificate).</span>
       </div>
       <div class="pm-field">
         <label for="s-mkey">FortiAIGate API key <span class="muted">(optional)</span></label>
@@ -100,7 +100,7 @@
       </div>
       <div class="pm-field">
         <label for="s-mremote">MCP machine admin address</label>
-        <input class="pm-input mono" id="s-mremote" placeholder="http://mcp.example.com:7101">
+        <input class="pm-input mono" id="s-mremote" placeholder="https://mcp.example.com:7101">
         <span class="muted" style="font-size:13px">The pod's MCP machine, admin port 7101. The labs' own controls (reset, opening a ticket, publishing a package…) go here directly. Never give FortiAIGate a route to this port.</span>
       </div>
     </fieldset>

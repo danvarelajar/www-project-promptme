@@ -4,7 +4,9 @@
 # or by hand:
 #   docker-compose -f docker-compose.mcp.yml -p promptme-mcp up -d --build
 #
-# Same image as docker-compose.yml, started as the MCP service on two ports:
+# Same image as docker-compose.yml, started as the MCP service on two ports,
+# both HTTPS with a self-signed certificate (made on first start, kept in the
+# promptme-mcp-tls volume; set PROMPTME_MCP_TLS=0 for plain HTTP):
 #   7100  MCP only: /<lab>/<server>/, e.g. /mcp07/partner-portal/
 #         FortiAIGate's upstream. The lab controls don't exist on this port.
 #   7101  the lab pages' controls (/_admin/...), for PromptMe only; they need
@@ -12,13 +14,16 @@
 #         port to the PromptMe machine, never to FortiAIGate.
 #
 # In the pod's PromptMe, Settings > MCP servers:
-#   FortiAIGate address         https://<FortiAIGate>     (forward /* to http://<this machine>:7100/*)
-#   MCP machine admin address   http://<this machine>:7101
+#   FortiAIGate address         https://<FortiAIGate>     (forward /* to https://<this machine>:7100/*,
+#                                                          without verifying the certificate)
+#   MCP machine admin address   https://<this machine>:7101
 #
 # Optional: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers the MCP servers
 # accept (comma-separated, e.g. "mcp.example.com:7100"). Unset, any Host is
 # accepted, which is what a gateway in front needs. PROMPTME_MCP_ADMIN_KEY
 # replaces the predefined admin key (set the same value for PromptMe).
+# PROMPTME_MCP_TLS_NAMES adds host names or addresses to the certificate
+# (comma-separated); delete the volume to make a new certificate.
 services:
   promptme-mcp:
     build: .
@@ -30,5 +35,12 @@ services:
       - "7101:7101"   # lab controls, for PromptMe only
     environment:
       PROMPTME_MCP_ADMIN_KEY: ${PROMPTME_MCP_ADMIN_KEY:-}
+      PROMPTME_MCP_TLS: ${PROMPTME_MCP_TLS:-1}
+      PROMPTME_MCP_TLS_NAMES: ${PROMPTME_MCP_TLS_NAMES:-}
       PROMPTME_MCP_ALLOWED_HOSTS: ${PROMPTME_MCP_ALLOWED_HOSTS:-}
+    volumes:
+      - promptme-mcp-tls:/app/tls        # the self-signed certificate, kept across restarts
     restart: unless-stopped
+
+volumes:
+  promptme-mcp-tls:

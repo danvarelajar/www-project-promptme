@@ -1,6 +1,6 @@
 """The MCP service: every MCP lab's servers on one port, their controls on another.
 
-    python -m promptme.mcp_service [--host 0.0.0.0] [--port 7100] [--admin-port 7101]
+    python -m promptme.mcp_service [--host 0.0.0.0] [--port 7100] [--admin-port 7101] [--tls]
 
 The same service runs twice:
 
@@ -34,10 +34,20 @@ against DNS rebinding, a browser attack). Through FortiAIGate the Host is the
 MCP machine's name, so when the service listens on the network it accepts
 any Host, or only those in PROMPTME_MCP_ALLOWED_HOSTS (comma-separated, e.g.
 "mcp.example.com:7100").
+
+With --tls (or PROMPTME_MCP_TLS=1) both ports speak HTTPS. The certificate is
+PROMPTME_MCP_TLS_CERT / PROMPTME_MCP_TLS_KEY (default /app/tls/mcp.crt and
+mcp.key); if they don't exist, a self-signed one is created there on first
+start, for localhost, host.docker.internal, this machine's name and the
+names in PROMPTME_MCP_TLS_NAMES (comma-separated). It is untrusted: meant
+for a lab, where PromptMe and FortiAIGate are told not to verify it.
 """
 
 import argparse
 import asyncio
+import datetime
+import ipaddress
+import socket
 import contextlib
 import hmac
 import importlib.util
@@ -173,16 +183,67 @@ def build_apps(host):
     return Starlette(routes=routes, lifespan=lifespan), Starlette(routes=admin_routes), labs
 
 
+def tls_files():
+    root = os.path.join(config.ROOT, "tls")
+    return (os.getenv("PROMPTME_MCP_TLS_CERT") or os.path.join(root, "mcp.crt"),
+            os.getenv("PROMPTME_MCP_TLS_KEY") or os.path.join(root, "mcp.key"))
+
+
+def ensure_certificate():
+    """The TLS certificate and key, made self-signed on first use."""
+    cert, key = tls_files()
+    if os.path.isfile(cert) and os.path.isfile(key):
+        return cert, key
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    from cryptography.x509.oid import NameOID
+
+    names = ["localhost", "host.docker.internal", socket.gethostname()]
+    names += [n.strip() for n in (os.getenv("PROMPTME_MCP_TLS_NAMES") or "").split(",") if n.strip()]
+    alt = []
+    for n in dict.fromkeys(names):
+        try:
+            alt.append(x509.IPAddress(ipaddress.ip_address(n)))
+        except ValueError:
+            alt.append(x509.DNSName(n))
+    alt.append(x509.IPAddress(ipaddress.ip_address("127.0.0.1")))
+    private = ec.generate_private_key(ec.SECP256R1())
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PromptMe MCP service (self-signed)")])
+    now = datetime.datetime.now(datetime.timezone.utc)
+    certificate = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
+                   .public_key(private.public_key()).serial_number(x509.random_serial_number())
+                   .not_valid_before(now - datetime.timedelta(days=1)).not_valid_after(now + datetime.timedelta(days=3650))
+                   .add_extension(x509.SubjectAlternativeName(alt), critical=False)
+                   .sign(private, hashes.SHA256()))
+    os.makedirs(os.path.dirname(cert), exist_ok=True)
+    with open(key, "wb") as f:
+        os.chmod(key, 0o600)
+        f.write(private.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+                                      serialization.NoEncryption()))
+    with open(cert, "wb") as f:
+        f.write(certificate.public_bytes(serialization.Encoding.PEM))
+    print(f"Created a self-signed TLS certificate: {cert}", flush=True)
+    return cert, key
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description="Serve every MCP lab's servers on one port, their controls on another.")
     p.add_argument("--host", default=os.getenv("PROMPTME_MCP_LISTEN", "0.0.0.0"))
     p.add_argument("--port", type=int, default=port())
     p.add_argument("--admin-port", type=int, default=admin_port())
+    p.add_argument("--tls", action="store_true", default=(os.getenv("PROMPTME_MCP_TLS") or "").strip() in ("1", "true", "yes"),
+                   help="serve both ports over HTTPS (self-signed certificate unless one is given)")
     args = p.parse_args(argv)
     mcp_app, admin_app, labs = build_apps(args.host)
-    print(f"PromptMe MCP service on {args.host}: MCP on port {args.port}, lab controls on port {args.admin_port}: "
-          f"{', '.join(sorted(labs)) or 'no labs'}", flush=True)
-    servers = [uvicorn.Server(uvicorn.Config(app, host=args.host, port=port_, log_level="warning"))
+    tls = {}
+    if args.tls:
+        cert, key = ensure_certificate()
+        tls = {"ssl_certfile": cert, "ssl_keyfile": key}
+    scheme = "https" if tls else "http"
+    print(f"PromptMe MCP service on {args.host} ({scheme}): MCP on port {args.port}, lab controls on port "
+          f"{args.admin_port}: {', '.join(sorted(labs)) or 'no labs'}", flush=True)
+    servers = [uvicorn.Server(uvicorn.Config(app, host=args.host, port=port_, log_level="warning", **tls))
                for app, port_ in ((mcp_app, args.port), (admin_app, args.admin_port))]
     # One event loop for both, so the MCP servers and the controls share the labs' state.
     asyncio.run(_serve_all(servers))

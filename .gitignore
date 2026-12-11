@@ -23,3 +23,6 @@ config/ollama_config.json
 # Downloaded model caches
 models--*/
 .locks/
+
+# Self-signed TLS certificate made by the MCP service
+tls/

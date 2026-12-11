@@ -16,7 +16,7 @@ COPY . .
 # Run as an unprivileged user; challenges write their state (stores,
 # progress, logs) under /app.
 RUN useradd --create-home --uid 10001 promptme \
-    && mkdir -p /app/data /app/logs /app/run \
+    && mkdir -p /app/data /app/logs /app/run /app/tls \
     && chown -R promptme:promptme /app
 USER promptme
 

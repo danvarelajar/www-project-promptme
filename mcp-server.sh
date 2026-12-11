@@ -9,7 +9,8 @@
 #   ./mcp-server.sh logs      follow the container's log
 #
 # Ports: 7100 MCP (FortiAIGate's upstream), 7101 the labs' controls (PromptMe
-# only; never route FortiAIGate to it). The controls' admin key is predefined
+# only; never route FortiAIGate to it). Both are HTTPS with a self-signed
+# certificate, made on first start (PROMPTME_MCP_TLS=0 for plain HTTP). The controls' admin key is predefined
 # in PromptMe and the MCP service, so nothing needs setting. Optional, in the
 # environment or .env: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers MCP
 # accepts; PROMPTME_MCP_ADMIN_KEY replaces the predefined key (set the same
@@ -21,6 +22,7 @@ PROJECT="promptme-mcp"
 COMPOSE_FILE="docker-compose.mcp.yml"
 MCP_PORT=7100
 ADMIN_PORT=7101
+if [[ "${PROMPTME_MCP_TLS:-1}" == "0" ]]; then SCHEME=http; else SCHEME=https; fi
 
 if docker compose version >/dev/null 2>&1; then
   compose() { docker compose -f "$COMPOSE_FILE" -p "$PROJECT" "$@"; }
@@ -43,7 +45,7 @@ this_host() {
 }
 
 answers() {   # url [header] -> HTTP status, or 000
-  curl -s -o /dev/null -w "%{http_code}" --max-time 3 ${2:+-H "$2"} "$1" || true
+  curl -sk -o /dev/null -w "%{http_code}" --max-time 3 ${2:+-H "$2"} "$1" || true
 }
 
 status() {
@@ -53,23 +55,23 @@ status() {
   echo "Container $PROJECT: $state"
   [[ "$state" == "running" ]] || return 1
   local mcp admin
-  mcp="$(answers "http://127.0.0.1:$MCP_PORT/mcp07/partner-portal/")"
+  mcp="$(answers "$SCHEME://127.0.0.1:$MCP_PORT/mcp07/partner-portal/")"
   # The controls, asked from inside the container with its own admin key.
   admin="$(docker exec "$PROJECT" python -c '
-import urllib.request
+import ssl, sys, urllib.request
 from promptme import mcp_service
-req = urllib.request.Request("http://127.0.0.1:%d/_admin/ping" % mcp_service.admin_port(),
+req = urllib.request.Request("%s://127.0.0.1:%d/_admin/ping" % (sys.argv[1], mcp_service.admin_port()),
                              headers={"X-PromptMe-Admin-Key": mcp_service.admin_key()})
 try:
-    print(urllib.request.urlopen(req, timeout=3).status)
+    print(urllib.request.urlopen(req, timeout=3, context=ssl._create_unverified_context()).status)
 except Exception as e:
-    print(getattr(e, "code", "000"))' 2>/dev/null || echo 000)"
+    print(getattr(e, "code", "000"))' "$SCHEME" 2>/dev/null || echo 000)"
   # From outside, the controls must refuse a request without the key.
   local open_
-  open_="$(answers "http://127.0.0.1:$ADMIN_PORT/_admin/ping")"
+  open_="$(answers "$SCHEME://127.0.0.1:$ADMIN_PORT/_admin/ping")"
   # A GET on an MCP endpoint without a session answers 4xx: the server is there.
-  if [[ "$mcp" =~ ^4 ]]; then echo "  MCP (port $MCP_PORT): answering"; else echo "  MCP (port $MCP_PORT): not answering ($mcp)"; fi
-  if [[ "$admin" == "200" && "$open_" == "403" ]]; then echo "  Lab controls (port $ADMIN_PORT): answering, admin key required"
+  if [[ "$mcp" =~ ^4 ]]; then echo "  MCP (port $MCP_PORT, $SCHEME): answering"; else echo "  MCP (port $MCP_PORT, $SCHEME): not answering ($mcp)"; fi
+  if [[ "$admin" == "200" && "$open_" == "403" ]]; then echo "  Lab controls (port $ADMIN_PORT, $SCHEME): answering, admin key required"
   else echo "  Lab controls (port $ADMIN_PORT): not ready ($admin, without key $open_)"; fi
   [[ "$mcp" =~ ^4 && "$admin" == "200" && "$open_" == "403" ]]
 }
@@ -89,10 +91,13 @@ settings_hint() {
 
 In PromptMe, Settings > MCP servers:
   How MCP labs reach their servers   Via FortiAIGate
-  FortiAIGate address                https://<FortiAIGate>   (route /* to http://$host:$MCP_PORT/*)
-  MCP machine admin address          http://$host:$ADMIN_PORT
-                                     (http://host.docker.internal:$ADMIN_PORT if PromptMe runs in Docker on this machine)
+  FortiAIGate address                https://<FortiAIGate>   (route /* to $SCHEME://$host:$MCP_PORT/*)
+  MCP machine admin address          $SCHEME://$host:$ADMIN_PORT
+                                     ($SCHEME://host.docker.internal:$ADMIN_PORT if PromptMe runs in Docker on this machine)
 EOF
+  if [[ "$SCHEME" == "https" ]]; then
+    echo "  The certificate is self-signed: tell FortiAIGate not to verify it. PromptMe doesn't."
+  fi
 }
 
 case "${1:-start}" in
