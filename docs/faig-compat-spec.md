@@ -31,6 +31,8 @@ FortiAIGate is not a pass-through proxy. It is an MCP server of its own (`server
 
 Not known yet: whether FortiAIGate passes resource **templates** through (`ticket://{id}`, section 5, MCP06). You are testing it.
 
+MCP01 run through FortiAIGate with no inspection policy on its endpoint (2026-12-11): the full sequence works (`notifications/initialized` answers 202; `resources/read` works with the `faig-mcp://` URI). The debug log came back with the service token in clear, and injected text in a tool argument reached the server: nothing was inspected. The fleet report was refused **by the MCP server** ("needs an operations service token"), because FortiAIGate sends the driver token: the fixed-token remediation holds. **Server refusals come back as HTTP 200, a JSON-RPC result with `isError: true`, wrapped in FortiAIGate's banner.** PromptMe must treat these as the server's answer, not as a FortiAIGate block. A policy block's shape is still to be captured, with inspection enabled on the endpoint.
+
 ## 2. Decisions (2026-12-11)
 
 | Topic | Decision |
