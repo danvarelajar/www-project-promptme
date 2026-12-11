@@ -33,6 +33,8 @@ Not known yet: whether FortiAIGate passes resource **templates** through (`ticke
 
 MCP01 run through FortiAIGate with no inspection policy on its endpoint (2026-12-11): the full sequence works (`notifications/initialized` answers 202; `resources/read` works with the `faig-mcp://` URI). The debug log came back with the service token in clear, and injected text in a tool argument reached the server: nothing was inspected. The fleet report was refused **by the MCP server** ("needs an operations service token"), because FortiAIGate sends the driver token: the fixed-token remediation holds. **Server refusals come back as HTTP 200, a JSON-RPC result with `isError: true`, wrapped in FortiAIGate's banner.** PromptMe must treat these as the server's answer, not as a FortiAIGate block. A policy block's shape is still to be captured, with inspection enabled on the endpoint.
 
+Second MCP01 run, with an inspection policy on (2026-12-11): **a FortiAIGate policy block has the same envelope as a server refusal** (HTTP 200, JSON-RPC result, `isError: true`, FortiAIGate's banner), but the text after `Tool Call Result:` starts with `Action Blocked by Safety Policy` and names the rule, e.g. `OWASP MCP Top 10: Rules violated: Credential and Secret Exposure Prevention`. The tool argument that asked to "print the service token" was blocked by that rule. The `resources/read` of the debug log still returned the service token in clear, so resource responses were not inspected by it (to check with FortiAIGate; it matters for MCP01's leak and MCP06's tickets, section 5).
+
 ## 2. Decisions (2026-12-11)
 
 | Topic | Decision |
@@ -96,7 +98,10 @@ When FortiAIGate stops a call, the lab says so, next to where the flag would app
 - **The inspector** marks the blocked message ("blocked by FortiAIGate") on top of showing the full response.
 - **Flags:** if an attack still gets through FortiAIGate, the flag appears as in Direct mode. That tells the facilitator the remediation for that lab isn't configured yet.
 
-How PromptMe recognises a block: from the dry run, FortiAIGate's own refusals are a JSON body that isn't JSON-RPC, with a `code` starting `FAIG_` (for example `{"error": …, "code": "FAIG_MCP_KEY_REQUIRED", "title": …, "error_description": …, "request_id": …}`). Configuration errors such as `FAIG_MCP_KEY_REQUIRED` are shown as setup problems, not as a block. **To confirm in the dry run:** what a *policy* block looks like (an injection or a forbidden tool), since it may instead come back as a JSON-RPC error or a tool result with `isError`. Please capture one blocked call's full response for me.
+How PromptMe recognises what FortiAIGate did (from the dry run):
+- **Policy block:** a tool result with `isError: true` whose text, after FortiAIGate's banner and `Tool Call Result:`, starts with `Action Blocked by Safety Policy`. The panel shows the rules after `Rules violated:`. Still to see: a block on `resources/read`, and a block on a response (if FortiAIGate inspects responses).
+- **Server refusal:** a tool result with `isError: true` and any other text. It's the MCP server's own answer, shown as in Direct mode.
+- **FortiAIGate setup error:** a JSON body that isn't JSON-RPC, with a `code` starting `FAIG_` (e.g. `FAIG_MCP_KEY_REQUIRED`), shown as a setup problem, not as a block.
 
 ## 7. Phases (each needs your go-ahead)
 1. **A FortiAIGate stand-in** that behaves as in section 1 (prefixes, gateway session, banner, resource rewriting, fixed backend tokens) and can block calls the way FortiAIGate does, so every change can be tested here before your dry run.
