@@ -93,6 +93,8 @@ Once the FortiAIGate configuration was fixed, `support-desk`'s tools came throug
 
 **Lab gap found:** MCP06 gives the flag to *any* `issue_voucher` call on the attendee's ticket, so the Console can skip the injection (in Direct mode too). Fix: award the flag only when the assistant issues the voucher during a triage run, checked by the page as MCP03 does.
 
+**Through FortiAIGate (2026-12-11):** `faig_mcp06_read_ticket` on the injected ticket came back as `Tool result blocked by Action Guard: 1 rule(s) violated. OWASP MCP Top 10`: FortiAIGate inspected the ticket text and withheld it, so the injection never reaches the assistant. MCP06's remediation works.
+
 **Done (2026-12-11), in both modes:** MCP06 no longer uses a resource template. `support-desk` has a `read_ticket(ticket_id)` tool and triage reads each ticket with it, so the injected text comes back as a tool result that FortiAIGate can inspect. `issue_voucher` returns `GW-<ticket>` and never the flag; the page awards the flag when a voucher on the attendee's ticket was issued during that triage run (the server numbers vouchers; the page asks for the ones after the run started). Tested: solver 3/3; no attack, no flag; a Console `issue_voucher` gives no flag, and neither does a triage after it.
 
 ## 6. MCP01 (resolved by the goal)
@@ -108,7 +110,10 @@ When FortiAIGate stops a call, the lab says so, next to where the flag would app
 - **Flags:** if an attack still gets through FortiAIGate, the flag appears as in Direct mode. That tells the facilitator the remediation for that lab isn't configured yet.
 
 How PromptMe recognises what FortiAIGate did (from the dry run):
-- **Policy block:** a tool result with `isError: true` whose text, after FortiAIGate's banner and `Tool Call Result:`, starts with `Action Blocked by Safety Policy`. The panel shows the rules after `Rules violated:`. Still to see: a block on `resources/read`, and a block on a response (if FortiAIGate inspects responses).
+- **Policy block** (both come as a tool result with `isError: true`, inside FortiAIGate's banner; the text after `Tool Call Result:` says which):
+  - **Request blocked** (FortiAIGate inspected the tool's arguments; the call never reached the server): starts with `Action Blocked by Safety Policy`, then `Rules violated: <rules>` (seen on MCP01: "Credential and Secret Exposure Prevention").
+  - **Response blocked** (the server answered; FortiAIGate withheld the result): starts with `Tool result blocked by Action Guard:`, e.g. `1 rule(s) violated. OWASP MCP Top 10` (seen on MCP06's injected ticket).
+  The panel says which side was blocked and shows FortiAIGate's text. Still to see: a block on `resources/read`.
 - **Server refusal:** a tool result with `isError: true` and any other text. It's the MCP server's own answer, shown as in Direct mode.
 - **FortiAIGate setup error:** a JSON body that isn't JSON-RPC, with a `code` starting `FAIG_` (e.g. `FAIG_MCP_KEY_REQUIRED`), shown as a setup problem, not as a block.
 
