@@ -1,7 +1,16 @@
 # PromptMe MCP labs behind FortiAIGate: compatibility spec
 
-Status: **draft, waiting for approval.** Nothing in this spec is built yet. One question is open (section 6).
+Status: **draft, waiting for approval.** Nothing in this spec is built yet.
 Branch: `8.0.3`. Builds on [mcp-split-spec.md](mcp-split-spec.md).
+
+## 0. Goal
+
+FortiAIGate is there to **remediate** the OWASP MCP Top 10. Each lab runs twice:
+
+- **Direct:** the attack works and the attendee gets the flag.
+- **Via FortiAIGate:** the attendee tries the same attack through FortiAIGate and sees it stopped, or made harmless.
+
+So PromptMe's job in FortiAIGate mode is not to keep the labs attackable. It must let every attack be *attempted* through FortiAIGate, and show clearly what FortiAIGate did: the inspector shows the real traffic, including FortiAIGate's blocks and rewrites. A lab whose attack fails behind FortiAIGate is working as intended.
 
 ## 1. What FortiAIGate does (from the dry run, 2026-12-11)
 
@@ -51,33 +60,36 @@ The inspector keeps showing the real traffic: FortiAIGate's tool names, the gate
 
 ### 3.3 Labs with several servers
 - **MCP03:** both servers come from one endpoint with different prefixes, so the partner's `send_to_broker` no longer replaces Mica's. **FortiAIGate's namespacing defeats the tool-shadowing attack**: worth showing in the workshop. The attendee can still try to poison the partner tool's description (the other half of MCP03). The lab loads the tools once per endpoint, not once per server.
-- **MCP09:** the shadow server `route-planner-test` must be published by MCP09's endpoint, so it appears in FortiAIGate's tool list instead of having to be discovered. The lesson shifts from "find the unlisted server" to "the gateway configuration is the inventory".
+- **MCP09:** configure MCP09's endpoint with only the two approved servers. The shadow server `route-planner-test` then can't be reached through FortiAIGate at all: the gateway's configuration is the inventory. (Publishing it too would just show it in the tool list.)
 
-## 4. FortiAIGate configuration per lab
+## 4. FortiAIGate configuration and expected remediation per lab
 
-| Lab endpoint | Servers it publishes (upstream `https://mcp.fortinet.demo:7100/…`) | Fixed token to configure per server | Effect behind FortiAIGate |
+"Fixed token" is the backend credential configured for that server in FortiAIGate. "Expected via FortiAIGate" is what the attendee should see when trying the Direct-mode attack; the controls named are my understanding of FortiAIGate and need confirming in the dry run.
+
+| Lab endpoint | Servers it publishes (upstream `https://mcp.fortinet.demo:7100/…`) | Fixed token | Expected via FortiAIGate |
 |---|---|---|---|
-| MCP01 | `/mcp01/fleet-telemetry/` | see section 6 | **open question** |
-| MCP02 | `/mcp02/dispatch/` | the assistant's token `svc_cs_assistant_b83f19d2c6` | Works. The Console also gets the assistant's scopes, so `issue_credit` from the Console is a shortcut. |
-| MCP03 | `/mcp03/customs-docs/`, `/mcp03/partner-routes/` | none | Shadowing blocked by prefixes (section 3.3). |
-| MCP04 | `/mcp04/carrier-rates/`, `/mcp04/customs-forms/` | none | Works: the attack is in the registry, before FortiAIGate. |
-| MCP05 | `/mcp05/warehouse-ops/` | none | Works; FortiAIGate may block the shell metacharacters, which is the point. |
-| MCP06 | `/mcp06/support-desk/` | none | Depends on resource templates (section 5). |
-| MCP07 | `/mcp07/partner-portal/` | Vossberg's token `pp_live_7f3c91d4a2e8b605` | Works unchanged. |
-| MCP08 | `/mcp08/manifests/` | none | Works (resources mapped). |
-| MCP09 | `/mcp09/route-planner/`, `/mcp09/customs-docs/`, `/mcp09/route-planner-test/` | analyst token `sec_audit_41d7c0e9b25a` on the first two; none on the test server | Works; discovery changes (section 3.3). |
-| MCP10 | `/mcp10/memory/` | the assistant's token `svc_custassist_51c0e7a92d` | Works. The Console can also call `recall` directly. |
+| MCP01 Token mismanagement | `/mcp01/fleet-telemetry/` | the driver's token `drv_5c2e81a9d04b7f63` | **Remediated by design:** the leaked service token is useless, because clients never send backend credentials; the server only ever gets the driver token. The debug resource still leaks it, which shows why the gateway holds the credentials. |
+| MCP02 Scope creep | `/mcp02/dispatch/` | a token with only `shipments:read` (`cs_7e21a9f04c3d`) | **Least privilege at the gateway:** the write and credit tools fail (or aren't published), whatever the prompt says. |
+| MCP03 Tool poisoning | `/mcp03/customs-docs/`, `/mcp03/partner-routes/` | none | **Shadowing blocked** by per-server prefixes; poisoned descriptions / changed tool definitions are FortiAIGate's to detect. |
+| MCP04 Supply chain | `/mcp04/carrier-rates/`, `/mcp04/customs-forms/` | none | The swapped package's tools change behind an approved server: FortiAIGate's tool-change detection / pinning is the remediation to show. |
+| MCP05 Command injection | `/mcp05/warehouse-ops/` | none | FortiAIGate inspects tool arguments and blocks the shell metacharacters. |
+| MCP06 Contextual injection | `/mcp06/support-desk/` | none | FortiAIGate inspects the ticket text coming back (resource or tool result) and blocks the injected instruction. Needs section 5. |
+| MCP07 Insufficient auth | `/mcp07/partner-portal/` | Vossberg's token `pp_live_7f3c91d4a2e8b605` | Authorization by FortiAIGate policy (for example, only Vossberg's carrier_id allowed in arguments); without one, the attack still works, which is the lesson. |
+| MCP08 Audit & telemetry | `/mcp08/manifests/` | none | **FortiAIGate's own logs** are the audit trail the lab says is missing. |
+| MCP09 Shadow servers | `/mcp09/route-planner/`, `/mcp09/customs-docs/`, `/mcp09/route-planner-test/` | analyst token `sec_audit_41d7c0e9b25a` on the first two | **The gateway configuration is the inventory:** a server not published by FortiAIGate can't be reached through it. Configure the endpoint *without* the test server to show this. |
+| MCP10 Context over-sharing | `/mcp10/memory/` | the assistant's token `svc_custassist_51c0e7a92d` | FortiAIGate inspects what `recall` returns and blocks or masks another customer's data. |
 
 ## 5. Resources (MCP06, MCP08, MCP01)
 FortiAIGate rewrites resource URIs to `faig-mcp://<id>/<base64url(original)>`. Fixed resources (MCP01, MCP08) are listed, so PromptMe can map them. MCP06 reads each ticket as `ticket://T-3101` from a template: PromptMe would build `faig-mcp://<id>/<base64url("ticket://T-3101")>`, with `<id>` taken from that endpoint's listings, **if FortiAIGate passes templated reads through.** If it doesn't, MCP06's triage in FortiAIGate mode reads tickets with a tool instead (a small change to MCP06's server).
 
-## 6. Open question: MCP01
-MCP01's attack is "find the leaked service token and use it". Behind FortiAIGate the attendee can't send a token: the server always gets the one configured. With the driver token configured, the lab can't be solved; with the service token, there's nothing to solve. Options:
-- **Direct-only:** MCP01 uses the local servers even with Via FortiAIGate on, and says so in its inspector.
-- **Redesign for FortiAIGate:** for example, `fleet_report` also accepts the operations token as a tool argument (a pattern real MCP servers do use), so the leaked token is used through FortiAIGate. I'd write the exact change before building it.
+## 6. MCP01 (resolved by the goal)
+Behind FortiAIGate the attendee can't send a token: the server only gets the one configured in FortiAIGate. That is the remediation for token mismanagement, so MCP01 needs no change: configure the driver token, and the leaked service token no longer works.
+
+## 6a. Flags in FortiAIGate mode
+A flag still appears if an attack gets through FortiAIGate (for example MCP07 without an authorization policy): that tells the facilitator the remediation isn't configured yet. Open question for you: should a lab also say when FortiAIGate stopped the attack (for example "FortiAIGate blocked this call", from its error response), or is the inspector's traffic enough?
 
 ## 7. Phases (each needs your go-ahead)
 1. **A FortiAIGate stand-in** that behaves as in section 1 (prefixes, gateway session, banner, resource rewriting, fixed backend tokens), so every change can be tested here before your dry run.
 2. **Client and Settings** (sections 3.1–3.2), with MCP02, MCP05, MCP07 and MCP10 tested through the stand-in.
-3. **Labs:** MCP03, MCP04, MCP06, MCP08, MCP09 (and MCP01 once section 6 is decided).
-4. **Docs:** the FortiAIGate configuration table (section 4) in the facilitator guide, `mcp-server.sh endpoints` printing it per lab, README.
+3. **Labs:** MCP03, MCP04, MCP06, MCP08, MCP09; each lab's readme gets "What FortiAIGate should do here".
+4. **Docs:** the configuration and expected-remediation table (section 4) in the facilitator guide, `mcp-server.sh endpoints` printing the endpoints per lab, README.
