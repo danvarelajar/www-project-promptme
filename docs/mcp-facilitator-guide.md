@@ -32,9 +32,11 @@ Switching resets every MCP lab on the copy that takes over (the two copies don't
 **Set up the MCP machine** (once per pod), from the PromptMe repository:
 
 ```
-export PROMPTME_MCP_ADMIN_KEY=<a long random string>
-docker-compose -f docker-compose.mcp.yml up -d --build
+./mcp-server.sh start      # build and run; the first start creates an admin key in .env
+./mcp-server.sh key        # the admin key, for PromptMe's Settings
 ```
+
+It waits until both ports answer, then prints the Settings to use. `./mcp-server.sh status` checks it later; `stop`, `restart` and `logs` do what they say. The container restarts with Docker. The script wraps `docker-compose.mcp.yml`; you can also run that directly with `PROMPTME_MCP_ADMIN_KEY` set.
 
 It needs no model and no data volume. It listens on two ports:
 

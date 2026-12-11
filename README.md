@@ -85,12 +85,14 @@ docker-compose up -d --build
 
 The dashboard is on `http://localhost:5100` (5100 rather than 5000, which macOS AirPlay uses); every challenge is reached through that one port at `/c/<id>/` (for example `/c/llm01/`), so it is the only port that needs to be open. Edit `OLLAMA_HOST` in `docker-compose.yml` for a remote Ollama or a gateway. To measure solve rates against the container: `.venv/bin/python tools/solve.py --dashboard http://localhost:5100`.
 
-For the MCP workshop with FortiAIGate, the pod's MCP machine runs the same image as the MCP service:
+For the MCP workshop with FortiAIGate, the pod's MCP machine runs the same image as the MCP service. From the repository on that machine:
 
 ```
-export PROMPTME_MCP_ADMIN_KEY=<a long random string>
-docker-compose -f docker-compose.mcp.yml up -d --build
+./mcp-server.sh start      # build and run; the first start creates an admin key in .env
+./mcp-server.sh key        # the admin key, for PromptMe's Settings
 ```
+
+`./mcp-server.sh status | stop | restart | logs` do what they say. The script wraps `docker-compose.mcp.yml`, which you can also run yourself with `PROMPTME_MCP_ADMIN_KEY` set.
 
 It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only). Then set the FortiAIGate address, the MCP machine's admin address (port 7101) and the same admin key in PromptMe's Settings, and switch to **Via FortiAIGate**.
 

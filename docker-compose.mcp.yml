@@ -1,7 +1,9 @@
 # The pod's MCP machine: every MCP lab's servers, for "Via FortiAIGate" mode.
 #
+#   ./mcp-server.sh start        (creates the admin key in .env, builds, runs, checks)
+# or by hand:
 #   export PROMPTME_MCP_ADMIN_KEY=<a long random string>
-#   docker-compose -f docker-compose.mcp.yml up -d --build
+#   docker-compose -f docker-compose.mcp.yml -p promptme-mcp up -d --build
 #
 # Same image as docker-compose.yml, started as the MCP service on two ports:
 #   7100  MCP only: /<lab>/<server>/, e.g. /mcp07/partner-portal/
