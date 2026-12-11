@@ -12,4 +12,4 @@ The page has the Partner Assistant (chat) and the **MCP inspector**:
 
 **What it teaches:** a valid token is authentication, not authorization. The server must decide what each caller may reach. A rule in the assistant's prompt doesn't protect a server that can be called without the assistant.
 
-**FortiAIGate:** with Settings switched to **Via FortiAIGate**, all of this lab's MCP traffic (assistant and console) goes through it, as `<FortiAIGate>/mcp07/partner-portal/`, and FortiAIGate forwards it to the pod's MCP machine at `https://<MCP machine>:7100/mcp07/partner-portal/`. The server itself is in `servers.py`.
+**FortiAIGate:** with Settings switched to **Via FortiAIGate**, all of this lab's MCP traffic (assistant and console) goes to the FortiAIGate endpoint set for `mcp07/partner-portal` in Settings, used exactly as entered, and FortiAIGate forwards it to the pod's MCP machine at `https://mcp.fortinet.demo:7100/mcp07/partner-portal/`. The server itself is in `servers.py`.

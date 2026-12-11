@@ -48,18 +48,28 @@ The controls don't exist on 7100, so nothing that goes through FortiAIGate can r
 
 Both ports speak **HTTPS** with a self-signed certificate for **`mcp.fortinet.demo`** (set as `TLS_NAME` at the top of `mcp-server.sh`). Point that name at the MCP machine: add it to DNS, or to the hosts file on the PromptMe and FortiAIGate machines (`<MCP machine's IP> mcp.fortinet.demo`). The service creates the certificate on first start and keeps it in the `promptme-mcp-tls` Docker volume, so it stays the same across restarts; it makes a new one only if the name changes. It's untrusted by design: PromptMe doesn't verify it, and FortiAIGate must be told not to. `PROMPTME_MCP_TLS_NAMES` replaces the name (comma-separated for several); `PROMPTME_MCP_TLS=0` serves plain HTTP instead.
 
-**FortiAIGate:** one route, `/*` → `https://mcp.fortinet.demo:7100/*`, with certificate verification off for this upstream. Every lab and server is under it, MCP09's unlisted server included.
+**FortiAIGate:** create **one MCP endpoint per server** (14 of them, MCP09's unlisted `route-planner-test` included), each with its server's upstream and certificate verification off. `./mcp-server.sh endpoints` prints the list:
+
+| Server | Upstream |
+|---|---|
+| `mcp01/fleet-telemetry` | `https://mcp.fortinet.demo:7100/mcp01/fleet-telemetry/` |
+| `mcp02/dispatch` | `https://mcp.fortinet.demo:7100/mcp02/dispatch/` |
+| … | `https://mcp.fortinet.demo:7100/<lab>/<server>/` |
+| `mcp09/route-planner-test` | `https://mcp.fortinet.demo:7100/mcp09/route-planner-test/` |
+| `mcp10/memory` | `https://mcp.fortinet.demo:7100/mcp10/memory/` |
+
+FortiAIGate gives each endpoint its own URL, for example `https://fortiaigate.fortinet.demo/mcp/gateways/<id>`. PromptMe uses that URL exactly as it is.
 
 **PromptMe Settings:**
 
 | Field | What to set |
 |---|---|
 | How MCP labs reach their servers | **Via FortiAIGate** |
-| FortiAIGate address | FortiAIGate's address, e.g. `https://fortiaigate.example.com`. Labs call `<FortiAIGate>/<lab>/<server>/`. |
 | FortiAIGate API key | If FortiAIGate needs one. It's sent as `Authorization: Bearer <key>`, or as `X-Gateway-Authorization: Bearer <key>` when the request already carries its own `Authorization` (several labs use their own tokens). |
 | MCP machine admin address | `https://mcp.fortinet.demo:7101`. The labs' own controls go here directly, never through FortiAIGate. |
+| FortiAIGate endpoints | One row per MCP server: paste the endpoint URL FortiAIGate created for it. Each row shows the upstream that endpoint needs. |
 
-The health pill checks, in FortiAIGate mode, that FortiAIGate answers, that the MCP machine answers and accepts PromptMe's admin key ("FortiAIGate path not ready" otherwise); in Direct mode, that the local MCP service runs ("MCP service down"). The Servers tab in each lab's inspector shows the address actually used.
+The health pill checks, in FortiAIGate mode, that every server has an endpoint, that FortiAIGate answers, that the MCP machine answers and accepts PromptMe's admin key ("FortiAIGate path not ready" otherwise); in Direct mode, that the local MCP service runs ("MCP service down"). The Servers tab in each lab's inspector shows the address actually used.
 
 ### Pre-event checklist
 - [ ] Ollama and the models on every server; `./promptme.sh check` passes.
@@ -134,7 +144,8 @@ Measured on a 4 vCPU / 8 GB VM: every lab 3/3; protocol labs under a second, age
 | Symptom | Likely cause and fix |
 |---|---|
 | Inspector shows "HTTP 401 via the gateway" | FortiAIGate rejected the request: check **FortiAIGate API key**, or how FortiAIGate expects its key. |
-| "Can't reach the MCP server … at <FortiAIGate>/…" | FortiAIGate isn't reachable from PromptMe, or its route to the MCP machine is missing. Switch to **Direct** while you fix it. |
+| "No FortiAIGate endpoint is set for <lab>/<server>" | That server's row in Settings is empty. Paste the endpoint FortiAIGate created for it. |
+| "Can't reach the MCP server … at <FortiAIGate endpoint>" | FortiAIGate isn't reachable from PromptMe, or its route to the MCP machine is missing. Switch to **Direct** while you fix it. |
 | "HTTP 421 … Invalid Host header" | `PROMPTME_MCP_ALLOWED_HOSTS` is set on the MCP machine and doesn't include the Host FortiAIGate sends. Add it, or unset the variable. |
 | A lab's buttons fail with "Couldn't reach …" | The **MCP machine admin address** (port 7101) in Settings is wrong, port 7101 isn't open from PromptMe, or the MCP machine is down. |
 | "refused PromptMe's admin key" | `PROMPTME_MCP_ADMIN_KEY` is set on only one side (PromptMe or the MCP machine). Set the same value on both, or on neither. |

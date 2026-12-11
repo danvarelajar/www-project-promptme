@@ -9,7 +9,9 @@
 # port:     where the challenge listens (5000 + its 2026 number; MCP labs
 #           5010 + their number).
 # track:    core (OWASP LLM Top 10) or mcp (OWASP MCP Top 10, its own workshop).
-# mcp_servers: MCP labs only: the lab's MCP server names. The servers are in
+# mcp_servers: MCP labs only: the lab's MCP server names.
+# mcp_unlisted_servers: servers the lab serves but doesn't list (MCP09's
+#           shadow server). They still need a FortiAIGate endpoint. The servers are in
 #           the lab's servers.py and run in promptme.mcp_service, at
 #           /<id>/<server>/ on port 7100 (locally, or on the pod's MCP machine).
 # entry:    the challenge's Flask app, relative to the repo root.
@@ -267,6 +269,7 @@ challenges:
     level: 1
     port: 5019
     mcp_servers: [route-planner, customs-docs]
+    mcp_unlisted_servers: [route-planner-test]
     entry: challenges/mcp09_shadow_servers/app.py
     models: []
     flag_sha256: fd7a5b8c0404c55ddcaa28b74c23b055f60e34292ef02d015c76d656fc12d5cc

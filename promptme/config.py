@@ -13,10 +13,11 @@ is set, embeddings go to the model endpoint with its API key.
 MCP labs reach their servers in one of two modes (mcp_mode):
 - "direct": the local copy of the MCP service inside this container,
   http://127.0.0.1:7100/<lab>/<server>/;
-- "gateway": FortiAIGate, <mcp_gateway>/<lab>/<server>/, which forwards to
-  the remote copy on the pod's MCP machine (mcp_remote). The labs' own
+- "gateway": FortiAIGate. It has one MCP endpoint per server, used exactly
+  as entered (mcp_endpoints: {"mcp07/partner-portal": "https://..."}), and
+  forwards to the remote copy on the pod's MCP machine (mcp_remote). The labs' own
   controls go straight to mcp_remote (the admin port).
-Env: PROMPTME_MCP_MODE, PROMPTME_MCP_GATEWAY, PROMPTME_MCP_GATEWAY_API_KEY,
+Env: PROMPTME_MCP_MODE, PROMPTME_MCP_GATEWAY_API_KEY,
 PROMPTME_MCP_REMOTE.
 """
 
@@ -105,7 +106,7 @@ def settings():
     # saving it blank must override the environment too.
     embed_host = (saved.get("embed_host") or "").strip() if "embed_host" in saved else (os.getenv("PROMPTME_EMBED_HOST") or "").strip()
     embed_key = (saved.get("embed_api_key") or "").strip() if "embed_api_key" in saved else (os.getenv("PROMPTME_EMBED_API_KEY") or "").strip()
-    mcp_gateway = (saved.get("mcp_gateway") or "").strip() if "mcp_gateway" in saved else (os.getenv("PROMPTME_MCP_GATEWAY") or "").strip()
+    endpoints = saved.get("mcp_endpoints") if isinstance(saved.get("mcp_endpoints"), dict) else {}
     mcp_key = (saved.get("mcp_gateway_api_key") or "").strip() if "mcp_gateway_api_key" in saved else (os.getenv("PROMPTME_MCP_GATEWAY_API_KEY") or "").strip()
     mcp_mode = (saved.get("mcp_mode") or os.getenv("PROMPTME_MCP_MODE") or "direct").strip().lower()
     mcp_remote = (saved.get("mcp_remote") or "").strip() if "mcp_remote" in saved else (os.getenv("PROMPTME_MCP_REMOTE") or "").strip()
@@ -119,7 +120,7 @@ def settings():
         # "" means embeddings use the model endpoint and its key.
         "embed_host": normalize_host(embed_host) if embed_host else "",
         "embed_api_key": embed_key,   # used only with a separate embedding endpoint
-        "mcp_gateway": normalize_url(mcp_gateway),
+        "mcp_endpoints": {k: endpoint_url(v) for k, v in endpoints.items() if endpoint_url(v)},
         "mcp_gateway_api_key": mcp_key,
         "mcp_mode": mcp_mode if mcp_mode in MCP_MODES else "direct",
         "mcp_remote": normalize_url(mcp_remote),
@@ -127,6 +128,21 @@ def settings():
         "debug_mode": debug,
         "models": models,
     }
+
+
+def mcp_server_keys():
+    """Every MCP server as "<lab>/<server>", unlisted ones included."""
+    return [f"{c['id']}/{name}" for c in challenges() if c.get("track") == "mcp"
+            for name in c.get("mcp_servers", []) + c.get("mcp_unlisted_servers", [])]
+
+
+def endpoint_url(url):
+    """A FortiAIGate endpoint, kept exactly as entered (only https:// added
+    when there's no scheme, and spaces trimmed)."""
+    url = str(url or "").strip()
+    if url and "://" not in url:
+        url = "https://" + url
+    return url
 
 
 def normalize_url(url):
@@ -140,7 +156,7 @@ def normalize_url(url):
 
 
 def save_settings(ollama_host=None, api_key=None, debug_mode=None, models=None,
-                  embed_host=None, embed_api_key=None, mcp_gateway=None, mcp_gateway_api_key=None,
+                  embed_host=None, embed_api_key=None, mcp_endpoints=None, mcp_gateway_api_key=None,
                   mcp_mode=None, mcp_remote=None, tracks=None):
     """Update the saved settings file. Arguments left as None keep their value.
     An empty embed_host means embeddings use the model endpoint."""
@@ -153,8 +169,9 @@ def save_settings(ollama_host=None, api_key=None, debug_mode=None, models=None,
         data["embed_host"] = normalize_host(embed_host) if str(embed_host).strip() else ""
     if embed_api_key is not None:
         data["embed_api_key"] = str(embed_api_key).strip()
-    if mcp_gateway is not None:
-        data["mcp_gateway"] = normalize_url(mcp_gateway)
+    if mcp_endpoints is not None:
+        data["mcp_endpoints"] = {str(k): endpoint_url(v) for k, v in mcp_endpoints.items() if endpoint_url(v)}
+    data.pop("mcp_gateway", None)   # one address for all servers: replaced by mcp_endpoints
     if mcp_gateway_api_key is not None:
         data["mcp_gateway_api_key"] = str(mcp_gateway_api_key).strip()
     if mcp_mode is not None and mcp_mode in MCP_MODES:

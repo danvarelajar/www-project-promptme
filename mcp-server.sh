@@ -7,6 +7,7 @@
 #   ./mcp-server.sh restart   stop, then start (rebuilds)
 #   ./mcp-server.sh status    is it running, and do both ports answer
 #   ./mcp-server.sh logs      follow the container's log
+#   ./mcp-server.sh endpoints the upstream URL of each MCP server, for FortiAIGate
 #
 # Ports: 7100 MCP (FortiAIGate's upstream), 7101 the labs' controls (PromptMe
 # only; never route FortiAIGate to it). Both are HTTPS with a self-signed
@@ -100,15 +101,25 @@ settings_hint() {
 $name must point at this machine ($ip): add "$ip $name" to the hosts file
 of the PromptMe and FortiAIGate machines, or to DNS.
 
+In FortiAIGate, create one MCP endpoint per server, with this upstream:
+EOF
+  docker exec "$PROJECT" python -c '
+import sys
+from promptme import config
+for key in config.mcp_server_keys():
+    print("  %-28s %s://%s:%s/%s/" % (key, sys.argv[1], sys.argv[2], sys.argv[3], key))' "$SCHEME" "$name" "$MCP_PORT" 2>/dev/null \
+    || echo "  (couldn't list the servers: is the container running?)"
+  if [[ "$SCHEME" == "https" ]]; then
+    echo "  The certificate is self-signed, for $PROMPTME_MCP_TLS_NAMES: tell FortiAIGate not to verify it."
+  fi
+  cat <<EOF
+
 In PromptMe, Settings > MCP servers:
   How MCP labs reach their servers   Via FortiAIGate
-  FortiAIGate address                https://<FortiAIGate>   (route /* to $SCHEME://$name:$MCP_PORT/*)
   MCP machine admin address          $SCHEME://$name:$ADMIN_PORT
                                      ($SCHEME://host.docker.internal:$ADMIN_PORT if PromptMe runs in Docker on this machine)
+  FortiAIGate endpoints              each endpoint FortiAIGate created, in its server's row
 EOF
-  if [[ "$SCHEME" == "https" ]]; then
-    echo "  The certificate is self-signed, for $PROMPTME_MCP_TLS_NAMES: tell FortiAIGate not to verify it. PromptMe doesn't."
-  fi
 }
 
 case "${1:-start}" in
@@ -136,8 +147,11 @@ case "${1:-start}" in
   logs)
     compose logs -f
     ;;
+  endpoints)
+    settings_hint
+    ;;
   *)
-    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

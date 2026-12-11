@@ -14,9 +14,10 @@
 #         port to the PromptMe machine, never to FortiAIGate.
 #
 # In the pod's PromptMe, Settings > MCP servers:
-#   FortiAIGate address         https://<FortiAIGate>     (forward /* to https://mcp.fortinet.demo:7100/*,
-#                                                          without verifying the certificate)
 #   MCP machine admin address   https://mcp.fortinet.demo:7101
+#   FortiAIGate endpoints       one per MCP server, each with the upstream
+#                               https://mcp.fortinet.demo:7100/<lab>/<server>/ and certificate
+#                               verification off (./mcp-server.sh endpoints lists them)
 # with mcp.fortinet.demo pointing at this machine (DNS or hosts file).
 #
 # Optional: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers the MCP servers

@@ -20,6 +20,7 @@ import json
 import re
 import threading
 import time
+import urllib.parse
 import uuid
 
 import requests
@@ -63,10 +64,11 @@ def local_admin():
 
 def server_url(challenge_id, name):
     """(url, via): where this server is reached, and how ("direct" or
-    "gateway")."""
+    "gateway"). Via FortiAIGate, the url is the server's own FortiAIGate
+    endpoint exactly as entered in Settings, or None when it isn't set."""
     s = config.settings()
-    if s["mcp_mode"] == "gateway" and s["mcp_gateway"]:
-        return f"{s['mcp_gateway']}/{challenge_id}/{name}/", "gateway"
+    if s["mcp_mode"] == "gateway":
+        return s["mcp_endpoints"].get(f"{challenge_id}/{name}") or None, "gateway"
     return f"{local_service()}/{challenge_id}/{name}/", "direct"
 
 
@@ -112,13 +114,20 @@ def service_status(timeout=5):
     s = config.settings()
     problems = []
     if s["mcp_mode"] == "gateway":
-        if not s["mcp_gateway"]:
-            problems.append("Via FortiAIGate is on, but no FortiAIGate address is set.")
-        else:
+        endpoints = s["mcp_endpoints"]
+        missing = [k for k in config.mcp_server_keys() if not endpoints.get(k)]
+        if missing:
+            problems.append(f"No FortiAIGate endpoint for {len(missing)} MCP server{'s' if len(missing) > 1 else ''}: "
+                            f"{', '.join(missing[:4])}{' …' if len(missing) > 4 else ''}.")
+        hosts = {}
+        for url in endpoints.values():
+            parts = urllib.parse.urlsplit(url)
+            hosts.setdefault(f"{parts.scheme}://{parts.netloc}", url)
+        for host in hosts:
             try:
-                requests.get(s["mcp_gateway"] + "/", timeout=timeout, verify=False)
+                requests.get(host + "/", timeout=timeout, verify=False)
             except requests.RequestException as e:
-                problems.append(f"Can't reach FortiAIGate at {s['mcp_gateway']} ({e.__class__.__name__}).")
+                problems.append(f"Can't reach FortiAIGate at {host} ({e.__class__.__name__}).")
     try:
         base, headers = _admin_base()
     except MCPError as e:
@@ -199,6 +208,10 @@ class Client:
         """POST one JSON-RPC message; return the response message (or None
         for a notification). Every message both ways goes in the log."""
         url, via = self._where()
+        if not url:
+            _record(self.log_key, kind="note", text=f"No FortiAIGate endpoint is set for {self.challenge_id}/{self.name}.")
+            raise MCPError(f"No FortiAIGate endpoint is set for {self.challenge_id}/{self.name}. "
+                           "Add it in the dashboard Settings (MCP servers).")
         headers = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
         if self.initialize_result:
             headers["MCP-Protocol-Version"] = self.initialize_result.get("protocolVersion", PROTOCOL_VERSION)
@@ -417,7 +430,7 @@ def attach(app, challenge_id, console_headers=None, other_servers=False):
         out = []
         for name in names:
             url, via = server_url(challenge_id, name)
-            out.append({"name": name, "url": url, "via": via})
+            out.append({"name": name, "url": url or "(no FortiAIGate endpoint in Settings)", "via": via})
         return jsonify({"servers": out, "protocol": PROTOCOL_VERSION, "allow_other": other_servers,
                         "headers": console_headers(viewer()) if console_headers else {}})
 

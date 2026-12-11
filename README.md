@@ -43,7 +43,7 @@ A second track, run as its own workshop, covers the [OWASP MCP Top 10](https://o
 - Every challenge sends all model traffic to **OpenAI-compatible endpoints** (Ollama by default): chat to the model endpoint, embeddings (LLM02, LLM05, LLM09) to the embedding endpoint, which is the same one unless you set a separate one in Settings. Nothing loads a model in-process, so a CPU-only server is enough and a gateway can sit in front of either endpoint without code changes.
 - `challenges.yaml` lists the challenges, their internal ports and the default models. The dashboard, the launcher and the solver harness all read it.
 - No API key is needed for local Ollama. Optional keys (for a gateway) are set in the dashboard settings, one for each endpoint.
-- MCP labs keep their MCP servers in `challenges/<lab>/servers.py`. One **MCP service** (`python -m promptme.mcp_service`) serves all of them on port 7100, at `/<lab>/<server>/`, and the labs' own controls on a separate port, 7101, that FortiAIGate never reaches. Settings has a **Direct / Via FortiAIGate** switch: Direct uses a copy of the service inside PromptMe (127.0.0.1 only); Via FortiAIGate sends MCP traffic to FortiAIGate, which forwards it to the pod's MCP machine (`docker-compose.mcp.yml`). See the [MCP facilitator guide](docs/mcp-facilitator-guide.md).
+- MCP labs keep their MCP servers in `challenges/<lab>/servers.py`. One **MCP service** (`python -m promptme.mcp_service`) serves all of them on port 7100, at `/<lab>/<server>/`, and the labs' own controls on a separate port, 7101, that FortiAIGate never reaches. Settings has a **Direct / Via FortiAIGate** switch: Direct uses a copy of the service inside PromptMe (127.0.0.1 only); Via FortiAIGate sends each server's MCP traffic to its own FortiAIGate endpoint, which forwards it to the pod's MCP machine (`docker-compose.mcp.yml`). See the [MCP facilitator guide](docs/mcp-facilitator-guide.md).
 
 ## Getting started
 
@@ -93,7 +93,7 @@ For the MCP workshop with FortiAIGate, the pod's MCP machine runs the same image
 
 `./mcp-server.sh status | stop | restart | logs` do what they say. The script wraps `docker-compose.mcp.yml`, which you can also run yourself.
 
-It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only, protected by an admin key that PromptMe and the MCP service share without any setup), both over HTTPS with a self-signed certificate for `mcp.fortinet.demo` that it creates on first start (point that name at the MCP machine in DNS or the hosts file). Then set the FortiAIGate address and the MCP machine's admin address (port 7101) in PromptMe's Settings, and switch to **Via FortiAIGate**.
+It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only, protected by an admin key that PromptMe and the MCP service share without any setup), both over HTTPS with a self-signed certificate for `mcp.fortinet.demo` that it creates on first start (point that name at the MCP machine in DNS or the hosts file). In FortiAIGate, create one MCP endpoint per server (`./mcp-server.sh endpoints` lists their upstreams). Then, in PromptMe's Settings, set the MCP machine's admin address (port 7101), paste each endpoint FortiAIGate created into its server's row, and switch to **Via FortiAIGate**.
 
 ### Running the workshop
 

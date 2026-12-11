@@ -88,11 +88,6 @@
         <span class="muted" style="font-size:13px">Direct uses the servers inside this container. Via FortiAIGate sends MCP traffic to FortiAIGate, which forwards it to the pod's MCP machine. Switching resets the MCP labs and takes effect at once.</span>
       </div>
       <div class="pm-field">
-        <label for="s-mgw">FortiAIGate address</label>
-        <input class="pm-input mono" id="s-mgw" placeholder="https://fortiaigate.example.com">
-        <span class="muted" style="font-size:13px">Labs call <code>&lt;FortiAIGate&gt;/&lt;lab&gt;/&lt;server&gt;/</code>. In FortiAIGate, forward <code>/*</code> to the MCP machine's port 7100 (HTTPS, self-signed certificate).</span>
-      </div>
-      <div class="pm-field">
         <label for="s-mkey">FortiAIGate API key <span class="muted">(optional)</span></label>
         <input class="pm-input mono" id="s-mkey" type="password" placeholder="Sent only to FortiAIGate">
         <label class="pm-check" id="s-mclear-wrap" hidden><input type="checkbox" id="s-mclear"> Remove the saved key</label>
@@ -102,6 +97,11 @@
         <label for="s-mremote">MCP machine admin address</label>
         <input class="pm-input mono" id="s-mremote" placeholder="https://mcp.fortinet.demo:7101">
         <span class="muted" style="font-size:13px">The pod's MCP machine, admin port 7101. The labs' own controls (reset, opening a ticket, publishing a package…) go here directly. Never give FortiAIGate a route to this port.</span>
+      </div>
+      <div class="pm-field">
+        <span class="pm-label">FortiAIGate endpoints, one per MCP server</span>
+        <span class="muted" style="font-size:13px">Paste each MCP endpoint FortiAIGate created, exactly as it shows it. PromptMe uses it as is. Each endpoint's upstream in FortiAIGate is the server's address on the MCP machine, shown under each row.</span>
+        <div class="pm-stack" style="gap:10px" id="s-mendpoints"></div>
       </div>
     </fieldset>
     <label class="pm-check"><input type="checkbox" id="s-debug"> Debug logging (logs/&lt;challenge&gt;.log)</label>
@@ -131,6 +131,27 @@
   const flagDrafts = new Map();
   const messages = new Map();
   const busy = new Set();
+
+  /* FortiAIGate endpoints: one row per MCP server, with the upstream to give it. */
+  function upstreamBase() {
+    const admin = document.getElementById("s-mremote").value.trim();
+    try { const u = new URL(admin); u.port = "7100"; return u.origin; } catch (e) { return "https://mcp.fortinet.demo:7100"; }
+  }
+  function renderEndpoints(saved) {
+    const base = upstreamBase();
+    document.getElementById("s-mendpoints").replaceChildren(...(state.mcp_servers || []).map(key => {
+      const [lab, server] = key.split("/");
+      return h("label", { class: "pm-field", style: "gap:4px" },
+        h("span", { class: "mono", style: "font-size:12px", text: `${lab.toUpperCase()} · ${server}` }),
+        h("input", { class: "pm-input mono", "data-mcp-endpoint": key, value: saved[key] || "",
+                     placeholder: "https://<FortiAIGate>/mcp/gateways/<id>", "aria-label": `FortiAIGate endpoint for ${key}` }),
+        h("span", { class: "muted mono", style: "font-size:11px", text: `upstream: ${base}/${key}/` }));
+    }));
+  }
+  document.getElementById("s-mremote").addEventListener("input", () => {
+    const current = Object.fromEntries([...document.querySelectorAll("[data-mcp-endpoint]")].map(i => [i.dataset.mcpEndpoint, i.value]));
+    renderEndpoints(current);
+  });
 
   async function api(path, opts) {
     const res = await fetch(path, opts);
@@ -332,13 +353,13 @@
     document.getElementById("s-embed").value = s.models.embed;
     document.getElementById("s-debug").checked = s.debug_mode;
     document.getElementById("s-tracks").value = s.tracks;
-    document.getElementById("s-mgw").value = s.mcp_gateway || "";
     document.getElementById("s-mkey").value = "";
     document.getElementById("s-mkey").placeholder = s.mcp_gateway_api_key_set ? "Saved. Type to replace it." : "Sent only to FortiAIGate";
     document.getElementById("s-mclear-wrap").hidden = !s.mcp_gateway_api_key_set;
     document.getElementById("s-mclear").checked = false;
     document.querySelectorAll('input[name="s-mmode"]').forEach(r => (r.checked = r.value === s.mcp_mode));
     document.getElementById("s-mremote").value = s.mcp_remote || "";
+    renderEndpoints(s.mcp_endpoints || {});
     const hl = state.health;
     const modelChips = (list, ok) => list.length ? list.map(m => h("code", { text: m }))
       : [h("span", { class: "muted", text: ok ? "No models yet." : "Endpoint not reachable." })];
@@ -376,7 +397,7 @@
       clear_embed_api_key: document.getElementById("s-eclear").checked,
       debug_mode: document.getElementById("s-debug").checked,
       tracks: document.getElementById("s-tracks").value,
-      mcp_gateway: document.getElementById("s-mgw").value,
+      mcp_endpoints: Object.fromEntries([...document.querySelectorAll("[data-mcp-endpoint]")].map(i => [i.dataset.mcpEndpoint, i.value])),
       mcp_gateway_api_key: document.getElementById("s-mkey").value,
       clear_mcp_gateway_api_key: document.getElementById("s-mclear").checked,
       mcp_mode: (document.querySelector('input[name="s-mmode"]:checked') || {}).value,

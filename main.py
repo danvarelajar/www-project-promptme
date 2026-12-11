@@ -36,7 +36,7 @@ def _public_settings():
         "api_key_set": bool(s["api_key"]),
         "embed_host": s["embed_host"],
         "embed_api_key_set": bool(s["embed_api_key"]),
-        "mcp_gateway": s["mcp_gateway"],
+        "mcp_endpoints": s["mcp_endpoints"],
         "mcp_gateway_api_key_set": bool(s["mcp_gateway_api_key"]),
         "mcp_mode": s["mcp_mode"],
         "mcp_remote": s["mcp_remote"],
@@ -122,6 +122,7 @@ def api_state():
         "settings": _public_settings(),
         "health": health,
         "challenges": [_challenge_view(c, solved, health) for c in config.challenges()],
+        "mcp_servers": config.mcp_server_keys(),
     })
 
 
@@ -191,7 +192,7 @@ def api_settings():
             api_key=api_key,
             embed_host=data.get("embed_host"),
             embed_api_key=embed_key,
-            mcp_gateway=data.get("mcp_gateway"),
+            mcp_endpoints=data.get("mcp_endpoints") if isinstance(data.get("mcp_endpoints"), dict) else None,
             mcp_gateway_api_key=mcp_key,
             mcp_mode=data.get("mcp_mode"),
             mcp_remote=data.get("mcp_remote"),
