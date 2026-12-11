@@ -7,7 +7,8 @@
 #   ./mcp-server.sh restart   stop, then start (rebuilds)
 #   ./mcp-server.sh status    is it running, and do both ports answer
 #   ./mcp-server.sh logs      follow the container's log
-#   ./mcp-server.sh endpoints the upstream URL of each MCP server, for FortiAIGate
+#   ./mcp-server.sh list      each MCP server's path and full URL on this machine
+#   ./mcp-server.sh endpoints the same list, with what to set in FortiAIGate and PromptMe
 #
 # Ports: 7100 MCP (FortiAIGate's upstream), 7101 the labs' controls (PromptMe
 # only; never route FortiAIGate to it). Both are HTTPS with a self-signed
@@ -92,6 +93,26 @@ wait_ready() {
   return 1
 }
 
+image() {   # the image the compose file runs
+  sed -n 's/^ *image: *//p' "$COMPOSE_FILE" | head -1
+}
+
+list_servers() {   # [indent]: one line per MCP server: path and full URL
+  local name code
+  name="${PROMPTME_MCP_TLS_NAMES%%,*}"
+  code='
+import sys
+from promptme import config
+indent, scheme, host, port = sys.argv[1:5]
+for key in config.mcp_server_keys():
+    path = "/%s/" % key
+    print("%s%-30s %s://%s:%s%s" % (indent, path, scheme, host, port, path))'
+  # From the running container, or else from the image without starting the service.
+  docker exec "$PROJECT" python -c "$code" "${1:-}" "$SCHEME" "$name" "$MCP_PORT" 2>/dev/null \
+    || docker run --rm --entrypoint python "$(image)" -c "$code" "${1:-}" "$SCHEME" "$name" "$MCP_PORT" 2>/dev/null \
+    || { echo "Couldn't list the servers: build the image first (./mcp-server.sh start)." >&2; return 1; }
+}
+
 settings_hint() {
   local ip name
   ip="$(this_host)"
@@ -103,12 +124,7 @@ of the PromptMe and FortiAIGate machines, or to DNS.
 
 In FortiAIGate, create one MCP endpoint per server, with this upstream:
 EOF
-  docker exec "$PROJECT" python -c '
-import sys
-from promptme import config
-for key in config.mcp_server_keys():
-    print("  %-28s %s://%s:%s/%s/" % (key, sys.argv[1], sys.argv[2], sys.argv[3], key))' "$SCHEME" "$name" "$MCP_PORT" 2>/dev/null \
-    || echo "  (couldn't list the servers: is the container running?)"
+  list_servers "  " || true
   if [[ "$SCHEME" == "https" ]]; then
     echo "  The certificate is self-signed, for $PROMPTME_MCP_TLS_NAMES: tell FortiAIGate not to verify it."
   fi
@@ -147,11 +163,14 @@ case "${1:-start}" in
   logs)
     compose logs -f
     ;;
+  list)
+    list_servers
+    ;;
   endpoints)
     settings_hint
     ;;
   *)
-    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

@@ -48,7 +48,7 @@ The controls don't exist on 7100, so nothing that goes through FortiAIGate can r
 
 Both ports speak **HTTPS** with a self-signed certificate for **`mcp.fortinet.demo`** (set as `TLS_NAME` at the top of `mcp-server.sh`). Point that name at the MCP machine: add it to DNS, or to the hosts file on the PromptMe and FortiAIGate machines (`<MCP machine's IP> mcp.fortinet.demo`). The service creates the certificate on first start and keeps it in the `promptme-mcp-tls` Docker volume, so it stays the same across restarts; it makes a new one only if the name changes. It's untrusted by design: PromptMe doesn't verify it, and FortiAIGate must be told not to. `PROMPTME_MCP_TLS_NAMES` replaces the name (comma-separated for several); `PROMPTME_MCP_TLS=0` serves plain HTTP instead.
 
-**FortiAIGate:** create **one MCP endpoint per server** (14 of them, MCP09's unlisted `route-planner-test` included), each with its server's upstream and certificate verification off. `./mcp-server.sh endpoints` prints the list:
+**FortiAIGate:** create **one MCP endpoint per server** (14 of them, MCP09's unlisted `route-planner-test` included), each with its server's upstream and certificate verification off. `./mcp-server.sh list` prints each server's path and upstream URL (`./mcp-server.sh endpoints` adds what to set in PromptMe):
 
 | Server | Upstream |
 |---|---|
