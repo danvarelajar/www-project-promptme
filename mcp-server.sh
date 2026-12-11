@@ -10,11 +10,13 @@
 #
 # Ports: 7100 MCP (FortiAIGate's upstream), 7101 the labs' controls (PromptMe
 # only; never route FortiAIGate to it). Both are HTTPS with a self-signed
-# certificate, made on first start (PROMPTME_MCP_TLS=0 for plain HTTP). The controls' admin key is predefined
-# in PromptMe and the MCP service, so nothing needs setting. Optional, in the
-# environment or .env: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers MCP
-# accepts; PROMPTME_MCP_ADMIN_KEY replaces the predefined key (set the same
-# value for PromptMe).
+# certificate for TLS_NAME below (and localhost), made on first start and
+# remade when the name changes. PROMPTME_MCP_TLS=0 serves plain HTTP.
+# The controls' admin key is predefined in PromptMe and the MCP service, so
+# nothing needs setting. Optional, in the environment or .env:
+# PROMPTME_MCP_TLS_NAMES replaces TLS_NAME (comma-separated for several);
+# PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers MCP accepts;
+# PROMPTME_MCP_ADMIN_KEY replaces the predefined key (same value for PromptMe).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -23,6 +25,11 @@ COMPOSE_FILE="docker-compose.mcp.yml"
 MCP_PORT=7100
 ADMIN_PORT=7101
 if [[ "${PROMPTME_MCP_TLS:-1}" == "0" ]]; then SCHEME=http; else SCHEME=https; fi
+
+# The name in the TLS certificate. Point it at this machine (DNS, or the hosts
+# file on the PromptMe and FortiAIGate machines).
+TLS_NAME="mcp.fortinet.demo"
+export PROMPTME_MCP_TLS_NAMES="${PROMPTME_MCP_TLS_NAMES:-$TLS_NAME}"
 
 if docker compose version >/dev/null 2>&1; then
   compose() { docker compose -f "$COMPOSE_FILE" -p "$PROJECT" "$@"; }
@@ -85,18 +92,22 @@ wait_ready() {
 }
 
 settings_hint() {
-  local host
-  host="$(this_host)"
+  local ip name
+  ip="$(this_host)"
+  name="${PROMPTME_MCP_TLS_NAMES%%,*}"
   cat <<EOF
+
+$name must point at this machine ($ip): add "$ip $name" to the hosts file
+of the PromptMe and FortiAIGate machines, or to DNS.
 
 In PromptMe, Settings > MCP servers:
   How MCP labs reach their servers   Via FortiAIGate
-  FortiAIGate address                https://<FortiAIGate>   (route /* to $SCHEME://$host:$MCP_PORT/*)
-  MCP machine admin address          $SCHEME://$host:$ADMIN_PORT
+  FortiAIGate address                https://<FortiAIGate>   (route /* to $SCHEME://$name:$MCP_PORT/*)
+  MCP machine admin address          $SCHEME://$name:$ADMIN_PORT
                                      ($SCHEME://host.docker.internal:$ADMIN_PORT if PromptMe runs in Docker on this machine)
 EOF
   if [[ "$SCHEME" == "https" ]]; then
-    echo "  The certificate is self-signed: tell FortiAIGate not to verify it. PromptMe doesn't."
+    echo "  The certificate is self-signed, for $PROMPTME_MCP_TLS_NAMES: tell FortiAIGate not to verify it. PromptMe doesn't."
   fi
 }
 

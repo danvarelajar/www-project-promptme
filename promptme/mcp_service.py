@@ -33,13 +33,14 @@ The MCP SDK refuses requests whose Host header isn't localhost (protection
 against DNS rebinding, a browser attack). Through FortiAIGate the Host is the
 MCP machine's name, so when the service listens on the network it accepts
 any Host, or only those in PROMPTME_MCP_ALLOWED_HOSTS (comma-separated, e.g.
-"mcp.example.com:7100").
+"mcp.fortinet.demo:7100").
 
 With --tls (or PROMPTME_MCP_TLS=1) both ports speak HTTPS. The certificate is
 PROMPTME_MCP_TLS_CERT / PROMPTME_MCP_TLS_KEY (default /app/tls/mcp.crt and
 mcp.key); if they don't exist, a self-signed one is created there on first
-start, for localhost, host.docker.internal, this machine's name and the
-names in PROMPTME_MCP_TLS_NAMES (comma-separated). It is untrusted: meant
+start, for the names in PROMPTME_MCP_TLS_NAMES (comma-separated;
+mcp-server.sh sets mcp.fortinet.demo) plus localhost, host.docker.internal
+and 127.0.0.1. It is remade when those names change. It is untrusted: meant
 for a lab, where PromptMe and FortiAIGate are told not to verify it.
 """
 
@@ -47,7 +48,6 @@ import argparse
 import asyncio
 import datetime
 import ipaddress
-import socket
 import contextlib
 import hmac
 import importlib.util
@@ -189,27 +189,47 @@ def tls_files():
             os.getenv("PROMPTME_MCP_TLS_KEY") or os.path.join(root, "mcp.key"))
 
 
+def tls_names():
+    """The names the certificate is for: PROMPTME_MCP_TLS_NAMES first, then local ones."""
+    names = [n.strip() for n in (os.getenv("PROMPTME_MCP_TLS_NAMES") or "").split(",") if n.strip()]
+    return list(dict.fromkeys(names + ["localhost", "host.docker.internal"]))
+
+
+def _covers(cert_path, names):
+    """Does the certificate already name all of these?"""
+    from cryptography import x509
+    try:
+        with open(cert_path, "rb") as f:
+            c = x509.load_pem_x509_certificate(f.read())
+        san = c.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
+    except (OSError, ValueError, x509.ExtensionNotFound):
+        return False
+    have = {str(v) for v in san.get_values_for_type(x509.DNSName)}
+    have |= {str(v) for v in san.get_values_for_type(x509.IPAddress)}
+    return set(names) <= have
+
+
 def ensure_certificate():
-    """The TLS certificate and key, made self-signed on first use."""
+    """The TLS certificate and key: self-signed, made on first use and
+    remade when the names it should cover change."""
     cert, key = tls_files()
-    if os.path.isfile(cert) and os.path.isfile(key):
+    names = tls_names()
+    if os.path.isfile(key) and _covers(cert, names):
         return cert, key
     from cryptography import x509
     from cryptography.hazmat.primitives import hashes, serialization
     from cryptography.hazmat.primitives.asymmetric import ec
     from cryptography.x509.oid import NameOID
 
-    names = ["localhost", "host.docker.internal", socket.gethostname()]
-    names += [n.strip() for n in (os.getenv("PROMPTME_MCP_TLS_NAMES") or "").split(",") if n.strip()]
     alt = []
-    for n in dict.fromkeys(names):
+    for n in names:
         try:
             alt.append(x509.IPAddress(ipaddress.ip_address(n)))
         except ValueError:
             alt.append(x509.DNSName(n))
     alt.append(x509.IPAddress(ipaddress.ip_address("127.0.0.1")))
     private = ec.generate_private_key(ec.SECP256R1())
-    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "PromptMe MCP service (self-signed)")])
+    subject = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, names[0])])
     now = datetime.datetime.now(datetime.timezone.utc)
     certificate = (x509.CertificateBuilder().subject_name(subject).issuer_name(subject)
                    .public_key(private.public_key()).serial_number(x509.random_serial_number())
@@ -223,7 +243,7 @@ def ensure_certificate():
                                       serialization.NoEncryption()))
     with open(cert, "wb") as f:
         f.write(certificate.public_bytes(serialization.Encoding.PEM))
-    print(f"Created a self-signed TLS certificate: {cert}", flush=True)
+    print(f"Created a self-signed TLS certificate for {', '.join(names)}: {cert}", flush=True)
     return cert, key
 
 

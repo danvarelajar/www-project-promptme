@@ -198,3 +198,7 @@ The controls' admin key is predefined in `promptme/mcp_service.py`, so PromptMe 
 ## 13. Change (2026-12-11): HTTPS on the MCP machine
 
 The MCP machine serves both ports over HTTPS (`--tls`, `PROMPTME_MCP_TLS=1`, on by default in `docker-compose.mcp.yml`). On first start the service creates a self-signed certificate (ECDSA P-256, 10 years, for localhost, host.docker.internal, 127.0.0.1 and `PROMPTME_MCP_TLS_NAMES`) and keeps it in the `promptme-mcp-tls` volume, so it survives restarts. PromptMe doesn't verify it; FortiAIGate must be set not to. The local copy in PromptMe stays HTTP on 127.0.0.1. This answers section 6's third question. Tested: certificate unchanged across a restart; all ten labs 1/1 through a stand-in gateway that talks HTTPS to the MCP machine without verifying.
+
+## 14. Change (2026-12-11): the certificate's name
+
+`mcp-server.sh` sets `TLS_NAME="mcp.fortinet.demo"` and passes it as `PROMPTME_MCP_TLS_NAMES` (the compose file has the same default). The certificate's common name is that name, with localhost, host.docker.internal and 127.0.0.1 as further names. The service remakes the certificate when the configured names aren't all in it, so changing the name needs no manual step. The name must point at the MCP machine (DNS or hosts file); the script says so and prints the addresses with it. Tested: the old certificate was replaced, a second restart kept the new one, a strict TLS client accepted it as mcp.fortinet.demo, and all ten labs pass through the stand-in gateway.

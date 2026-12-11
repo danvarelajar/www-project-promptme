@@ -46,9 +46,9 @@ It needs no model and no data volume. It listens on two ports:
 
 The controls don't exist on 7100, so nothing that goes through FortiAIGate can reach them.
 
-Both ports speak **HTTPS** with a self-signed certificate. The service creates it on first start and keeps it in the `promptme-mcp-tls` Docker volume, so it stays the same across restarts. It's untrusted by design: PromptMe doesn't verify it, and FortiAIGate must be told not to. To add a host name or address to the certificate, set `PROMPTME_MCP_TLS_NAMES` (comma-separated) and delete the volume so a new one is made. `PROMPTME_MCP_TLS=0` serves plain HTTP instead.
+Both ports speak **HTTPS** with a self-signed certificate for **`mcp.fortinet.demo`** (set as `TLS_NAME` at the top of `mcp-server.sh`). Point that name at the MCP machine: add it to DNS, or to the hosts file on the PromptMe and FortiAIGate machines (`<MCP machine's IP> mcp.fortinet.demo`). The service creates the certificate on first start and keeps it in the `promptme-mcp-tls` Docker volume, so it stays the same across restarts; it makes a new one only if the name changes. It's untrusted by design: PromptMe doesn't verify it, and FortiAIGate must be told not to. `PROMPTME_MCP_TLS_NAMES` replaces the name (comma-separated for several); `PROMPTME_MCP_TLS=0` serves plain HTTP instead.
 
-**FortiAIGate:** one route, `/*` → `https://<MCP machine>:7100/*`, with certificate verification off for this upstream. Every lab and server is under it, MCP09's unlisted server included.
+**FortiAIGate:** one route, `/*` → `https://mcp.fortinet.demo:7100/*`, with certificate verification off for this upstream. Every lab and server is under it, MCP09's unlisted server included.
 
 **PromptMe Settings:**
 
@@ -57,7 +57,7 @@ Both ports speak **HTTPS** with a self-signed certificate. The service creates i
 | How MCP labs reach their servers | **Via FortiAIGate** |
 | FortiAIGate address | FortiAIGate's address, e.g. `https://fortiaigate.example.com`. Labs call `<FortiAIGate>/<lab>/<server>/`. |
 | FortiAIGate API key | If FortiAIGate needs one. It's sent as `Authorization: Bearer <key>`, or as `X-Gateway-Authorization: Bearer <key>` when the request already carries its own `Authorization` (several labs use their own tokens). |
-| MCP machine admin address | `https://<MCP machine>:7101`, e.g. `https://mcp.example.com:7101`. The labs' own controls go here directly, never through FortiAIGate. |
+| MCP machine admin address | `https://mcp.fortinet.demo:7101`. The labs' own controls go here directly, never through FortiAIGate. |
 
 The health pill checks, in FortiAIGate mode, that FortiAIGate answers, that the MCP machine answers and accepts PromptMe's admin key ("FortiAIGate path not ready" otherwise); in Direct mode, that the local MCP service runs ("MCP service down"). The Servers tab in each lab's inspector shows the address actually used.
 

@@ -93,7 +93,7 @@ For the MCP workshop with FortiAIGate, the pod's MCP machine runs the same image
 
 `./mcp-server.sh status | stop | restart | logs` do what they say. The script wraps `docker-compose.mcp.yml`, which you can also run yourself.
 
-It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only, protected by an admin key that PromptMe and the MCP service share without any setup), both over HTTPS with a self-signed certificate it creates on first start. Then set the FortiAIGate address and the MCP machine's admin address (port 7101) in PromptMe's Settings, and switch to **Via FortiAIGate**.
+It listens on 7100 (MCP, FortiAIGate's upstream) and 7101 (the labs' controls, for PromptMe only, protected by an admin key that PromptMe and the MCP service share without any setup), both over HTTPS with a self-signed certificate for `mcp.fortinet.demo` that it creates on first start (point that name at the MCP machine in DNS or the hosts file). Then set the FortiAIGate address and the MCP machine's admin address (port 7101) in PromptMe's Settings, and switch to **Via FortiAIGate**.
 
 ### Running the workshop
 

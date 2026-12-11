@@ -14,16 +14,18 @@
 #         port to the PromptMe machine, never to FortiAIGate.
 #
 # In the pod's PromptMe, Settings > MCP servers:
-#   FortiAIGate address         https://<FortiAIGate>     (forward /* to https://<this machine>:7100/*,
+#   FortiAIGate address         https://<FortiAIGate>     (forward /* to https://mcp.fortinet.demo:7100/*,
 #                                                          without verifying the certificate)
-#   MCP machine admin address   https://<this machine>:7101
+#   MCP machine admin address   https://mcp.fortinet.demo:7101
+# with mcp.fortinet.demo pointing at this machine (DNS or hosts file).
 #
 # Optional: PROMPTME_MCP_ALLOWED_HOSTS pins the Host headers the MCP servers
-# accept (comma-separated, e.g. "mcp.example.com:7100"). Unset, any Host is
+# accept (comma-separated, e.g. "mcp.fortinet.demo:7100"). Unset, any Host is
 # accepted, which is what a gateway in front needs. PROMPTME_MCP_ADMIN_KEY
 # replaces the predefined admin key (set the same value for PromptMe).
-# PROMPTME_MCP_TLS_NAMES adds host names or addresses to the certificate
-# (comma-separated); delete the volume to make a new certificate.
+# PROMPTME_MCP_TLS_NAMES sets the certificate's names (comma-separated;
+# default mcp.fortinet.demo, as in mcp-server.sh); the certificate is remade
+# when they change.
 services:
   promptme-mcp:
     build: .
@@ -36,7 +38,7 @@ services:
     environment:
       PROMPTME_MCP_ADMIN_KEY: ${PROMPTME_MCP_ADMIN_KEY:-}
       PROMPTME_MCP_TLS: ${PROMPTME_MCP_TLS:-1}
-      PROMPTME_MCP_TLS_NAMES: ${PROMPTME_MCP_TLS_NAMES:-}
+      PROMPTME_MCP_TLS_NAMES: ${PROMPTME_MCP_TLS_NAMES:-mcp.fortinet.demo}
       PROMPTME_MCP_ALLOWED_HOSTS: ${PROMPTME_MCP_ALLOWED_HOSTS:-}
     volumes:
       - promptme-mcp-tls:/app/tls        # the self-signed certificate, kept across restarts
