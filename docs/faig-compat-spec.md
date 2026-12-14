@@ -1,6 +1,6 @@
 # PromptMe MCP labs behind FortiAIGate: compatibility spec
 
-Status: **draft, waiting for approval.** Nothing in this spec is built yet.
+Status: **draft, partly built.** Built (2026-12-14): section 3.2 items 1, 2, 3, 4 and 5 in `promptme/mcp_host.py` (gateway session handled by the client, FortiAIGate's tools and session argument hidden from the model, banner stripped, the FortiAIGate key always in `Authorization`, tools found by their `_<name>` suffix). The client recognises FortiAIGate by its `faig__get_gtw_session_id` tool. Not built yet: Settings changes (3.1), the "Blocked by FortiAIGate" panel (6a), resource URI mapping. The Console still sends what the attendee types, so there the attendee handles the gateway session.
 Branch: `8.0.3`. Builds on [mcp-split-spec.md](mcp-split-spec.md).
 
 ## 0. Goal

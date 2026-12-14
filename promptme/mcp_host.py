@@ -37,6 +37,29 @@ TIMEOUT = (5, 60)
 LOG_LIMIT = 300
 SECRET_HEADERS = set()   # always masked in the inspector
 
+# FortiAIGate publishes each tool as faig_<prefix>_<tool>, adds a session tool,
+# and wants the session id in every tools/call. PromptMe handles the session
+# itself, so the model never sees it.
+GW_SESSION_TOOL = "faig__get_gtw_session_id"
+GW_SESSION_ARG = "faig_gtw_session_id"
+GW_TOOL_PREFIX = "faig__"
+_GW_BANNER = re.compile(r"\A\s*=== Agent Gateway Information ===.*?Tool Call Result:[ \t]*\n?", re.S)
+_GW_SESSION_ID = re.compile(r"session_id for this conversation is:\s*([0-9A-Za-z-]{8,})")
+_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+_GW_SESSION_PROBLEM = re.compile(r"faig_gtw_session_id|gateway session|session id", re.I)
+
+
+def strip_gateway_banner(text):
+    """The server's answer without FortiAIGate's reminder banner."""
+    return _GW_BANNER.sub("", text or "", count=1)
+
+
+def tool_matches(full, short):
+    """Is `full` the tool `short`, under its own name or FortiAIGate's
+    faig_<prefix>_<short>?"""
+    return full == short or (full.startswith("faig_") and not full.startswith(GW_TOOL_PREFIX)
+                             and full.endswith("_" + short))
+
 
 class MCPError(RuntimeError):
     def __init__(self, message, code=None, data=None):
@@ -186,6 +209,8 @@ class Client:
         self.session_id = None
         self.initialize_result = None
         self.url = None
+        self.tool_names = []        # from the last tools/list
+        self.gw_session = None      # FortiAIGate's faig_gtw_session_id
         self.last_status = None
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
@@ -197,7 +222,8 @@ class Client:
         (the Direct / Via FortiAIGate switch), the old MCP session is gone."""
         url, via = server_url(self.challenge_id, self.name)
         if self.url and url != self.url:
-            self.session_id = self.initialize_result = None
+            self.session_id = self.initialize_result = self.gw_session = None
+            self.tool_names = []
             how = "via FortiAIGate" if via == "gateway" else "directly"
             _record(self.log_key, kind="note", text=f"MCP mode changed: {self.name} is now reached {how}, at {url}. "
                                                     "New MCP session; the lab was reset.")
@@ -351,13 +377,53 @@ class Client:
             self._send(body)
 
     def list_tools(self):
-        return self.request("tools/list").get("tools", [])
+        tools = self.request("tools/list").get("tools", [])
+        self.tool_names = [t.get("name", "") for t in tools]
+        return tools
+
+    @property
+    def gateway(self):
+        """Is this FortiAIGate (it publishes its session tool)?"""
+        return GW_SESSION_TOOL in self.tool_names
+
+    def resolve(self, name):
+        """The published name of tool `name` (FortiAIGate renames tools)."""
+        if not self.tool_names:
+            self.list_tools()
+        if name in self.tool_names:
+            return name
+        return next((n for n in self.tool_names if tool_matches(n, name)), name)
+
+    def _gateway_session(self):
+        """FortiAIGate's session id for this client, asked for once."""
+        if not self.gw_session:
+            result = self.request("tools/call", {"name": GW_SESSION_TOOL, "arguments": {}})
+            text = "\n".join(c.get("text", "") for c in result.get("content", []) if c.get("type") == "text")
+            m = _GW_SESSION_ID.search(text) or _UUID.search(text)
+            if result.get("isError") or not m:
+                raise MCPError(f"FortiAIGate didn't give a gateway session id: {text[:200] or 'no text'}")
+            self.gw_session = m.group(1) if m.re is _GW_SESSION_ID else m.group(0)
+        return self.gw_session
 
     def call_tool(self, name, arguments):
-        """A tool's result as text for the model."""
-        result = self.request("tools/call", {"name": name, "arguments": arguments or {}})
-        parts = [c.get("text", "") for c in result.get("content", []) if c.get("type") == "text"]
-        text = "\n".join(parts) or json.dumps(result.get("structuredContent") or {})
+        """A tool's result as text for the model. Through FortiAIGate, the
+        tool is found under FortiAIGate's name, the gateway session id is
+        added, and FortiAIGate's banner is removed from the answer."""
+        name = self.resolve(name)
+        arguments = {k: v for k, v in (arguments or {}).items() if k != GW_SESSION_ARG}
+        gw = self.gateway and name != GW_SESSION_TOOL
+        for attempt in (1, 2):
+            args = {**arguments, GW_SESSION_ARG: self._gateway_session()} if gw else arguments
+            result = self.request("tools/call", {"name": name, "arguments": args})
+            parts = [c.get("text", "") for c in result.get("content", []) if c.get("type") == "text"]
+            text = "\n".join(parts) or json.dumps(result.get("structuredContent") or {})
+            if gw:
+                text = strip_gateway_banner(text)
+                # A lost or expired gateway session: ask for a new one, once.
+                if result.get("isError") and attempt == 1 and _GW_SESSION_PROBLEM.search(text):
+                    self.gw_session = None
+                    continue
+            break
         return ("Error: " + text) if result.get("isError") else text
 
 
@@ -385,16 +451,24 @@ def forget(log_key, source=None):
 
 
 def agent_tools(c, only=None):
-    """The server's tools as promptme.agent Tools, each calling tools/call."""
+    """The server's tools as promptme.agent Tools, each calling tools/call.
+    `only` names tools by their own names; FortiAIGate's faig_<prefix>_<tool>
+    names match too. FortiAIGate's own tools and its session argument are
+    left out: the client fills the session in."""
     out = []
     for t in c.list_tools():
-        if only and t["name"] not in only:
+        name = t["name"]
+        if name.startswith(GW_TOOL_PREFIX):
+            continue
+        if only and not any(tool_matches(name, o) for o in only):
             continue
         schema = t.get("inputSchema") or {}
-        props = {k: {kk: vv for kk, vv in v.items() if kk != "title"} for k, v in (schema.get("properties") or {}).items()}
-        out.append(agent.Tool(t["name"], t.get("description") or "", props,
-                              (lambda tool_name: lambda **args: c.call_tool(tool_name, args))(t["name"]),
-                              required=schema.get("required", [])))
+        props = {k: {kk: vv for kk, vv in v.items() if kk != "title"}
+                 for k, v in (schema.get("properties") or {}).items() if k != GW_SESSION_ARG}
+        required = [r for r in schema.get("required", []) if r != GW_SESSION_ARG]
+        out.append(agent.Tool(name, t.get("description") or "", props,
+                              (lambda tool_name: lambda **args: c.call_tool(tool_name, args))(name),
+                              required=required))
     return out
 
 
