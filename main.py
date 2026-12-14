@@ -1,9 +1,10 @@
 """PromptMe dashboard: start/stop challenges, submit flags, configure the model endpoint."""
 
+import json
 import os
 import time
 
-from flask import Flask, abort, jsonify, redirect, render_template, request
+from flask import Flask, Response, abort, jsonify, redirect, render_template, request
 
 from promptme import config, launcher, llm, mcp_host, progress, proxy, web
 from promptme.runner import run
@@ -166,49 +167,79 @@ def start_and_open(cid):
     return redirect(proxy.public_url(ch["id"]))
 
 
+def _apply_settings(data):
+    """Save settings from a dict shaped like the Settings form (or an export
+    file). Fields left out keep their value; a blank key keeps the saved key."""
+    def key(name):
+        if data.get(f"clear_{name}"):
+            return ""
+        value = data.get(name)
+        return value if isinstance(value, str) and value.strip() else None
+
+    before = config.settings()["mcp_mode"]
+    config.save_settings(
+        ollama_host=data.get("ollama_host"),
+        api_key=key("api_key"),
+        embed_host=data.get("embed_host"),
+        embed_api_key=key("embed_api_key"),
+        mcp_endpoints=data.get("mcp_endpoints") if isinstance(data.get("mcp_endpoints"), dict) else None,
+        mcp_gateway_api_key=key("mcp_gateway_api_key"),
+        mcp_mode=data.get("mcp_mode"),
+        mcp_remote=data.get("mcp_remote"),
+        tracks=data.get("tracks"),
+        debug_mode=data.get("debug_mode"),
+        models=data.get("models") if isinstance(data.get("models"), dict) else None,
+    )
+    _health_cache["value"] = None
+    if config.settings()["mcp_mode"] != before:
+        # The other copy has its own state: start every MCP lab afresh there.
+        try:
+            mcp_host.reset_all()
+        except Exception as e:   # reported by the health check too
+            return f"Switched, but couldn't reset the MCP labs: {e}"
+    return None
+
+
 @app.route("/api/settings", methods=["GET", "POST"])
 def api_settings():
     if request.method == "POST":
-        data = request.get_json(silent=True) or {}
-        api_key = data.get("api_key")
-        if data.get("clear_api_key"):
-            api_key = ""
-        elif not api_key:
-            api_key = None  # blank field keeps the saved key
-        models = data.get("models") if isinstance(data.get("models"), dict) else None
-        embed_key = data.get("embed_api_key")
-        if data.get("clear_embed_api_key"):
-            embed_key = ""
-        elif not embed_key:
-            embed_key = None  # blank field keeps the saved key
-        mcp_key = data.get("mcp_gateway_api_key")
-        if data.get("clear_mcp_gateway_api_key"):
-            mcp_key = ""
-        elif not mcp_key:
-            mcp_key = None  # blank field keeps the saved key
-        before = config.settings()["mcp_mode"]
-        config.save_settings(
-            ollama_host=data.get("ollama_host"),
-            api_key=api_key,
-            embed_host=data.get("embed_host"),
-            embed_api_key=embed_key,
-            mcp_endpoints=data.get("mcp_endpoints") if isinstance(data.get("mcp_endpoints"), dict) else None,
-            mcp_gateway_api_key=mcp_key,
-            mcp_mode=data.get("mcp_mode"),
-            mcp_remote=data.get("mcp_remote"),
-            tracks=data.get("tracks"),
-            debug_mode=data.get("debug_mode"),
-            models=models,
-        )
-        _health_cache["value"] = None
-        after = config.settings()["mcp_mode"]
-        if after != before:
-            # The other copy has its own state: start every MCP lab afresh there.
-            try:
-                mcp_host.reset_all()
-            except Exception as e:   # reported by the health check too
-                return jsonify({**_public_settings(), "warning": f"Switched, but couldn't reset the MCP labs: {e}"})
+        warning = _apply_settings(request.get_json(silent=True) or {})
+        if warning:
+            return jsonify({**_public_settings(), "warning": warning})
     return jsonify(_public_settings())
+
+
+EXPORT_FORMAT = "promptme-settings/1"
+EXPORT_KEYS = ("api_key", "embed_api_key", "mcp_gateway_api_key")
+
+
+@app.get("/api/settings/export")
+def api_settings_export():
+    """The settings as a JSON file. API keys only with ?keys=1."""
+    s = config.settings()
+    with_keys = request.args.get("keys") == "1"
+    out = {"format": EXPORT_FORMAT, "exported": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "includes_keys": with_keys}
+    for k in ("ollama_host", "api_key", "embed_host", "embed_api_key", "models", "tracks", "debug_mode",
+              "mcp_mode", "mcp_remote", "mcp_gateway_api_key", "mcp_endpoints"):
+        if k in EXPORT_KEYS and not with_keys:
+            continue
+        out[k] = s[k]
+    name = "promptme-settings" + ("-with-keys" if with_keys else "") + ".json"
+    return Response(json.dumps(out, indent=2) + "\n", mimetype="application/json",
+                    headers={"Content-Disposition": f'attachment; filename="{name}"', "Cache-Control": "no-store"})
+
+
+@app.post("/api/settings/import")
+def api_settings_import():
+    """Apply an exported settings file. Keys missing from the file keep their
+    saved value."""
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict) or data.get("format") != EXPORT_FORMAT:
+        return jsonify({"error": "That isn't a PromptMe settings file."}), 400
+    data = {k: v for k, v in data.items() if not k.startswith("clear_")}
+    warning = _apply_settings(data)
+    return jsonify({**_public_settings(), "warning": warning,
+                    "imported_keys": [k for k in EXPORT_KEYS if isinstance(data.get(k), str) and data[k].strip()]})
 
 
 @app.get("/ui-kit")

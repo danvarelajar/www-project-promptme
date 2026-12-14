@@ -111,6 +111,17 @@
     </div>
     <p class="muted" style="font-size:13px">Restart running challenges after saving so they pick up the new settings.</p>
     <div class="pm-panel pm-stack" style="gap:10px">
+      <span class="pm-label">Export / import</span>
+      <span class="muted" style="font-size:13px">Save these settings to a file, or load a file exported from another PromptMe (for example, another pod). Import replaces the settings in the file; keys missing from it stay as saved.</span>
+      <label class="pm-check"><input type="checkbox" id="s-export-keys"> Include API keys (the file then holds them in clear text)</label>
+      <div class="pm-row">
+        <button class="pm-btn sm" type="button" id="s-export">Export</button>
+        <button class="pm-btn sm" type="button" id="s-import">Import…</button>
+        <input type="file" id="s-import-file" accept=".json,application/json" hidden>
+        <span id="s-io-status" class="muted" style="font-size:13px"></span>
+      </div>
+    </div>
+    <div class="pm-panel pm-stack" style="gap:10px">
       <span class="pm-label" id="s-models-label">Models on the endpoint</span>
       <div class="pm-models" id="s-models"><span class="muted">—</span></div>
     </div>
@@ -409,6 +420,26 @@
     await load(true);
     if (r.ok) openSettings();
     setTimeout(() => (status.textContent = ""), 2500);
+  });
+
+  document.getElementById("s-export").addEventListener("click", () => {
+    const a = h("a", { href: "/api/settings/export" + (document.getElementById("s-export-keys").checked ? "?keys=1" : "") });
+    a.setAttribute("download", ""); document.body.append(a); a.click(); a.remove();
+  });
+  const importFile = document.getElementById("s-import-file");
+  document.getElementById("s-import").addEventListener("click", () => { importFile.value = ""; importFile.click(); });
+  importFile.addEventListener("change", async () => {
+    const status = document.getElementById("s-io-status"), file = importFile.files[0];
+    if (!file) return;
+    let body;
+    try { body = JSON.parse(await file.text()); } catch (e) { status.textContent = "That file isn't JSON."; return; }
+    status.textContent = "Importing…";
+    const r = await api("/api/settings/import", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!r.ok) { status.textContent = r.data.error || "Couldn't import the settings."; return; }
+    const keys = r.data.imported_keys || [];
+    status.textContent = r.data.warning || ("Imported " + file.name + (keys.length ? ", with API keys." : ", without API keys.") + " Restart running challenges.");
+    await load(true);
+    openSettings();
   });
 
   const healthPill = document.getElementById("health-pill");

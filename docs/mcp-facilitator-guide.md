@@ -69,6 +69,8 @@ FortiAIGate gives each endpoint its own URL, for example `https://fortiaigate.fo
 | MCP machine admin address | `https://mcp.fortinet.demo:7101`. The labs' own controls go here directly, never through FortiAIGate. |
 | FortiAIGate endpoints | One row per MCP server: paste the endpoint URL FortiAIGate created for it. Each row shows the upstream that endpoint needs. |
 
+**Copying the settings to another pod:** Settings → **Export / import**. **Export** saves the settings as `promptme-settings.json`, without API keys unless you tick **Include API keys** (the file then holds them in clear text). **Import** on the other PromptMe applies the file; any key not in the file stays as saved there. Each pod's FortiAIGate has its own endpoint URLs, so check the endpoints after importing.
+
 The health pill checks, in FortiAIGate mode, that every server has an endpoint, that FortiAIGate answers, that the MCP machine answers and accepts PromptMe's admin key ("FortiAIGate path not ready" otherwise); in Direct mode, that the local MCP service runs ("MCP service down"). The Servers tab in each lab's inspector shows the address actually used.
 
 ### Pre-event checklist
