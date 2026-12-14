@@ -35,7 +35,7 @@ PROTOCOL_VERSION = "2025-11-25"
 CLIENT_INFO = {"name": "promptme-mcp-host", "version": "1.0"}
 TIMEOUT = (5, 60)
 LOG_LIMIT = 300
-SECRET_HEADERS = {"x-gateway-authorization"}   # masked in the inspector
+SECRET_HEADERS = set()   # always masked in the inspector
 
 
 class MCPError(RuntimeError):
@@ -218,19 +218,27 @@ class Client:
         if self.session_id:
             headers["Mcp-Session-Id"] = self.session_id
         headers.update(self.headers)
-        key = config.settings()["mcp_gateway_api_key"]
-        if via == "gateway" and key:
-            # The gateway's key goes in Authorization unless the request
-            # already carries its own credentials there.
-            if "Authorization" in headers:
-                headers["X-Gateway-Authorization"] = f"Bearer {key}"
-            else:
+        shown = None
+        if via == "gateway":
+            # Through FortiAIGate, Authorization always carries FortiAIGate's
+            # key. The lab's own token is not sent: FortiAIGate adds the
+            # backend token configured for this server.
+            own = next((k for k in headers if k.lower() == "authorization"), None)
+            if own:
+                del headers[own]
+            key = config.settings()["mcp_gateway_api_key"]
+            if key:
                 headers["Authorization"] = f"Bearer {key}"
+            shown = _shown_headers(headers, self.mask)
+            if key:
+                shown["Authorization"] = "••• (FortiAIGate key)"
+            if own:
+                shown["Authorization"] = shown.get("Authorization", "(none)") + "; the lab's own token was not sent"
 
         method = body.get("method")
         common = {"server": self.name, "via": via, "url": url, "source": self.source}
         _record(self.log_key, dir="out", kind="request" if "id" in body else "notification",
-                method=method, id=body.get("id"), headers=_shown_headers(headers, self.mask), body=body, **common)
+                method=method, id=body.get("id"), headers=shown or _shown_headers(headers, self.mask), body=body, **common)
         try:
             resp = requests.post(url, json=body, headers=headers, timeout=TIMEOUT, stream=True, verify=False)
         except requests.RequestException as e:

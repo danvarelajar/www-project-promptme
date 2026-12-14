@@ -91,7 +91,7 @@
         <label for="s-mkey">FortiAIGate API key <span class="muted">(optional)</span></label>
         <input class="pm-input mono" id="s-mkey" type="password" placeholder="Sent only to FortiAIGate">
         <label class="pm-check" id="s-mclear-wrap" hidden><input type="checkbox" id="s-mclear"> Remove the saved key</label>
-        <span class="muted" style="font-size:13px">Sent as <code>Authorization: Bearer</code>, or as <code>X-Gateway-Authorization</code> when the request already carries its own <code>Authorization</code>.</span>
+        <span class="muted" style="font-size:13px">Sent as <code>Authorization: Bearer</code> on every request. The labs' own tokens are not sent: FortiAIGate adds the backend token set for each server.</span>
       </div>
       <div class="pm-field">
         <label for="s-mremote">MCP machine admin address</label>

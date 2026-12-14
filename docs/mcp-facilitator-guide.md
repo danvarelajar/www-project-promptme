@@ -65,7 +65,7 @@ FortiAIGate gives each endpoint its own URL, for example `https://fortiaigate.fo
 | Field | What to set |
 |---|---|
 | How MCP labs reach their servers | **Via FortiAIGate** |
-| FortiAIGate API key | If FortiAIGate needs one. It's sent as `Authorization: Bearer <key>`, or as `X-Gateway-Authorization: Bearer <key>` when the request already carries its own `Authorization` (several labs use their own tokens). |
+| FortiAIGate API key | If FortiAIGate needs one. It's sent as `Authorization: Bearer <key>` on every request. A lab's own token is not sent through FortiAIGate: FortiAIGate adds the backend token configured for each server. |
 | MCP machine admin address | `https://mcp.fortinet.demo:7101`. The labs' own controls go here directly, never through FortiAIGate. |
 | FortiAIGate endpoints | One row per MCP server: paste the endpoint URL FortiAIGate created for it. Each row shows the upstream that endpoint needs. |
 
