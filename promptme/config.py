@@ -130,10 +130,11 @@ def settings():
     }
 
 
-def mcp_server_keys():
-    """Every MCP server as "<lab>/<server>", unlisted ones included."""
+def mcp_server_keys(unlisted=True):
+    """Every MCP server as "<lab>/<server>". Unlisted ones (MCP09's shadow
+    server) are included unless unlisted=False."""
     return [f"{c['id']}/{name}" for c in challenges() if c.get("track") == "mcp"
-            for name in c.get("mcp_servers", []) + c.get("mcp_unlisted_servers", [])]
+            for name in c.get("mcp_servers", []) + (c.get("mcp_unlisted_servers", []) if unlisted else [])]
 
 
 def endpoint_url(url):

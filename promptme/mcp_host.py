@@ -138,7 +138,9 @@ def service_status(timeout=5):
     problems = []
     if s["mcp_mode"] == "gateway":
         endpoints = s["mcp_endpoints"]
-        missing = [k for k in config.mcp_server_keys() if not endpoints.get(k)]
+        # Unlisted servers (MCP09's shadow server) are left out of FortiAIGate
+        # on purpose: the gateway's configuration is the inventory.
+        missing = [k for k in config.mcp_server_keys(unlisted=False) if not endpoints.get(k)]
         if missing:
             problems.append(f"No FortiAIGate endpoint for {len(missing)} MCP server{'s' if len(missing) > 1 else ''}: "
                             f"{', '.join(missing[:4])}{' …' if len(missing) > 4 else ''}.")
